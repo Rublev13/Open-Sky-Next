@@ -8,6 +8,7 @@ const {
 } = require("electron");
 const { question } = require("./question");
 const { everywhere, onTop } = require("../visibility");
+const { placeWindow } = require("../bar-bounds");
 
 // Compare the same patch of the proposed and current view. This catches a
 // moving target even when the app offers no usable accessibility metadata.
@@ -197,7 +198,7 @@ function approve(
         height - 24,
         Math.max(120, Number.isFinite(size) ? Math.ceil(size) : 200),
       );
-      panel.setBounds({
+      placeWindow(panel, {
         ...panel.getBounds(),
         width,
         height: tall,

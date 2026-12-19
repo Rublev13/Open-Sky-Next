@@ -99,8 +99,14 @@
 }
 /* Opensky's own pointer. It points up and to the left, like the one people
    know. The margins put its tip on the exact coordinate. */
+/* Keep the pointer's position in its inline transform during entry. */
+@keyframes pointer-in {
+  from {
+    opacity: 0;
+  }
+}
 .pointer {
-  animation: arrive var(--motion-quick) var(--ease-out);
+  animation: pointer-in var(--motion-quick) var(--ease-out);
   filter: drop-shadow(0 0 7px var(--color-glow))
     drop-shadow(0 0 18px var(--color-glow));
   height: 34px;

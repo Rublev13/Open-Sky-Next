@@ -10,7 +10,7 @@ menuBridge.items(({ platform, state, kind, items }) => {
       h(
         "div",
         null,
-        h("b", null, "Opensky"),
+        h("b", null, "Open Sky Next"),
         h("small" + (kind ? "." + kind : ""), null, state),
       ),
     ),

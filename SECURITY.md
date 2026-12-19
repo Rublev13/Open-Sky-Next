@@ -1,8 +1,16 @@
 # Security and privacy
 
-[Report a vulnerability privately on GitHub](https://github.com/saadkamal/opensky/security/advisories/new). Include the version, your desktop setup, steps to reproduce the problem with sample data and the likely impact. Keep keys, recordings, personal screenshots and exploit details out of public issues. Security fixes target the latest release.
+## Open Sky Next 0.9.5 preview
 
-Use that channel for suspected approval bypasses, unintended data sharing, exposed credentials or compromised downloads. If a key was exposed, revoke it at the provider. Never send the key in a report. The [maintainer](GOVERNANCE.md) will follow up privately, verify the affected versions and coordinate a fix and disclosure with the reporter. Please wait for coordinated disclosure before publishing details.
+For a sensitive report about this fork, use private reporting on the [fork security page](https://github.com/Rublev13/Open-Sky-Next/security) when available. Otherwise request a private contact from the fork maintainer without disclosing details in public. Include the version, desktop setup, steps with synthetic data and likely impact in the private report only. Never include credentials, recordings or private screenshots. Revoke exposed keys at the provider.
+
+The [Windows ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.5) is unsigned. The SHA-256 file lets you compare the downloaded bytes against the release. It does not authenticate the publisher. Keep operating system protections enabled. Updates are manual. The fork uses its own GitHub release feed and user data directory. Signing, packaging and distribution statements about the original project below apply to its own releases.
+
+Opening an empty server form checks only http://127.0.0.1:1234/api/v1/models and http://127.0.0.1:11434/api/ps for local discovery. No saved key, screenshot or voice data is included in these checks. A connection test can send a synthetic red and blue image to the selected server. During ordinary use requests and screen content go to the selected provider. A local proxy may itself call a cloud provider. The optional local model download contacts Hugging Face.
+
+Anthropic API keys use the existing protected credential storage. The main process checks model access on api.anthropic.com and uses the provider’s Chat Completions endpoint for requests. Credentials for [Claude Code and Gemini CLI](docs/clients.md) stay under the control of those clients. The Node launcher uses stdio and a child process IPC channel. It opens no network listener. The MCP instance uses a separate profile, prompts before sending each screenshot and requires a fresh frame plus separate approval for every proposed action. Accept only expected prompts from a trusted local client. The client can forward a screenshot to its provider.
+
+## Inherited OpenSky security guidance
 
 ## Reviewing contributions
 

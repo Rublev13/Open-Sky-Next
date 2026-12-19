@@ -1,16 +1,16 @@
 {
-  "name": "opensky",
-  "productName": "Opensky",
-  "version": "0.9.4",
+  "name": "open-sky-next",
+  "productName": "Open Sky Next",
+  "version": "0.9.5",
   "private": true,
   "description": "Control your desktop by voice or text",
-  "author": "Saad Kamal and Opensky contributors",
+  "author": "Open Sky Next contributors, Saad Kamal and Opensky contributors",
   "main": "app/main.js",
   "scripts": {
     "start": "node scripts/start.js",
     "cli": "node bin/opensky-cli.js",
     "test": "node --test",
-    "pack": "npm run servers && electron-builder --dir --config.appId=app.opensky.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"Opensky Dev\"",
+    "pack": "npm run servers && electron-builder --dir --config.appId=app.openskynext.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"Open Sky Next Dev\"",
     "dist": "npm run servers && electron-builder",
     "servers": "node scripts/whisper.js && node scripts/llama.js",
     "whisper": "node scripts/whisper.js",
@@ -21,7 +21,7 @@
     "design": "node scripts/design.js",
     "design:screens": "node scripts/start.js scripts/design-screens.js",
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Opensky-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Open-Sky-Next-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
     "test:gnome": "node scripts/start.js scripts/check-gnome.js",
     "test:gemini": "node scripts/check-gemini.js",
@@ -33,10 +33,11 @@
     "assets": "node scripts/assets.js && node scripts/start.js scripts/covers.js",
     "demo-previews": "node scripts/start.js scripts/demo-previews.js",
     "screenshots": "node scripts/start.js scripts/screenshots.js",
-    "costs": "node scripts/costs.js"
+    "costs": "node scripts/costs.js",
+    "test:displays": "node scripts/start.js scripts/check-displays.js"
   },
   "build": {
-    "appId": "app.opensky.desktop",
+    "appId": "app.openskynext.desktop",
     "files": [
       "app/**",
       "assets/**",
@@ -45,10 +46,7 @@
     "npmRebuild": false,
     "publish": {
       "provider": "generic",
-      "url": "https://github.com/saadkamal/opensky/releases/latest/download/",
-      "publisherName": [
-        "Monstar Lab Pte Ltd"
-      ]
+      "url": "https://github.com/Rublev13/Open-Sky-Next/releases/latest/download/"
     },
     "mac": {
       "extraResources": [
@@ -81,7 +79,7 @@
         "\\.(pak|bin|dat|car|asar|icns)$"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Opensky listens while voice control is active."
+        "NSMicrophoneUsageDescription": "Open Sky Next listens while voice control is active."
       },
       "files": [
         "app/**",
@@ -143,7 +141,7 @@
         "tar.gz"
       ],
       "category": "Utility",
-      "executableName": "opensky",
+      "executableName": "open-sky-next",
       "files": [
         "app/**",
         "assets/**",
@@ -156,9 +154,13 @@
         "assets/icon.png"
       ]
     },
-    "artifactName": "Opensky-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Open-Sky-Next-${version}-${os}-${arch}.${ext}",
     "extraResources": [
-      "LICENSE"
+      "LICENSE",
+      {
+        "from": "bin/open-sky-mcp.cjs",
+        "to": "open-sky-mcp.cjs"
+      }
     ],
     "compression": "normal",
     "toolsets": {
@@ -168,7 +170,7 @@
       "oneClick": true,
       "perMachine": false,
       "packElevateHelper": false,
-      "artifactName": "Opensky-${version}-win-${arch}-Setup.exe"
+      "artifactName": "Open-Sky-Next-${version}-win-${arch}-Setup.exe"
     }
   },
   "devDependencies": {
@@ -189,11 +191,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/saadkamal/opensky.git"
+    "url": "git+https://github.com/Rublev13/Open-Sky-Next.git"
   },
-  "homepage": "https://github.com/saadkamal/opensky",
+  "homepage": "https://github.com/Rublev13/Open-Sky-Next",
   "bugs": {
-    "url": "https://github.com/saadkamal/opensky/issues"
+    "url": "https://github.com/Rublev13/Open-Sky-Next/issues"
   },
   "engines": {
     "node": ">=22.13.0"

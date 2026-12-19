@@ -48,6 +48,8 @@ const keys = {
   (code, i) => (keys[i] = [code, 48 + i]),
 );
 
+if (process.platform === "win32")
+  for (let i = 1; i <= 24; i++) keys["f" + i] = [null, 111 + i];
 function quartz() {
   const lib = ffi.load(
     "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
@@ -129,6 +131,10 @@ function windows() {
     "void mouse_event(uint32_t, uint32_t, uint32_t, uint32_t, uintptr_t)",
   );
   const send = lib.func("uint32_t SendInput(uint32_t, const void *, int)");
+  const scan = lib.func("uint32_t MapVirtualKeyW(uint32_t,uint32_t)");
+  const resize = lib.func(
+    "int SetWindowPos(void *,void *,int,int,int,int,uint32_t)",
+  );
   const active = lib.func("void *GetForegroundWindow()");
   const focus = lib.func("int SetForegroundWindow(void *)");
   const classOf = lib.func("int GetClassNameW(void *, void *, int)");
@@ -150,6 +156,8 @@ function windows() {
     const b = Buffer.alloc(40);
     b.writeUInt32LE(1);
     b.writeUInt16LE(code, unicode ? 10 : 8);
+    if (!unicode && extended.has(code))
+      b.writeUInt16LE(scan(code, 0) & 255, 10);
     b.writeUInt32LE(
       (unicode ? 4 : extended.has(code) ? 1 : 0) | (down ? 0 : 2),
       12,
@@ -158,6 +166,12 @@ function windows() {
   }
   return {
     active,
+    // On a lower-DPI secondary screen the frameless bar can inherit the
+    // primary's minimum tracking height. Resize only our own client area.
+    // NOMOVE | NOZORDER | NOACTIVATE | NOSENDCHANGING
+    resizeBar(handle, width, height) {
+      resize(handle.readBigUInt64LE(), null, 0, 0, width, height, 0x416);
+    },
     focus,
     // The taskbar has the keyboard for a moment while it moves between apps.
     passing(window) {

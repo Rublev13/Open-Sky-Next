@@ -28,7 +28,7 @@ const model = {
   ],
 };
 const total = model.files.reduce((sum, file) => sum + file.size, 0);
-const needs = { memory: 8, storage: 3 };
+const needs = { memory: 8 };
 
 class ModelServer extends PackagedServer {
   constructor(dir, models, options = {}) {
@@ -82,10 +82,11 @@ class OnDevice {
     }
   }
   have() {
-    return model.files.reduce(
-      (sum, { name }) => sum + (this.size(name) || this.size(name + ".part")),
-      0,
-    );
+    return model.files.reduce((sum, { name, size }) => {
+      if (this.size(name) === size) return sum + size;
+      const partial = this.size(name + ".part");
+      return sum + (partial <= size ? partial : 0);
+    }, 0);
   }
   // A finished download was checked before it got its final name.
   complete() {
@@ -109,7 +110,13 @@ class OnDevice {
       // Sold as 8 GB, reported as slightly less or more.
       memory: Math.round(this.memory / 2 ** 30),
       storage: this.free(),
-      needs,
+      // Same headroom as download(), rounded up to tenths of a GB.
+      needs: {
+        ...needs,
+        storage: ready
+          ? 0
+          : Math.ceil((total - this.have() + 200e6) / 1e8) / 10,
+      },
       have: ready || !!this.job,
       state: ready ? "ready" : this.phase === "ready" ? "idle" : this.phase,
       done: ready ? total : this.done,
@@ -150,7 +157,9 @@ class OnDevice {
         () => "ready",
         (error) => {
           this.done = this.have();
-          return error.kind === "cancelled" ? "idle" : error.kind || "failed";
+          return controller.signal.aborted || error.kind === "cancelled"
+            ? "idle"
+            : error.kind || "failed";
         },
       )
       .then((phase) => {
@@ -164,7 +173,9 @@ class OnDevice {
   }
   async start() {
     if (!this.server.available())
-      throw Error("The local model isn’t part of this version of Opensky.");
+      throw Error(
+        "The local model isn’t part of this version of Open Sky Next.",
+      );
     if (this.job)
       throw Error("The local model is still downloading. Try again soon.");
     if (!this.complete())

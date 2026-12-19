@@ -57,6 +57,25 @@ const services = [
     ],
   },
   {
+    name: "Anthropic",
+    key: /^sk-ant-api/,
+    keyPage: "anthropic",
+    models: [
+      {
+        connection: "anthropic",
+        id: "claude-sonnet-5-5",
+        name: "Claude Sonnet 5.5",
+        detail: terra,
+      },
+      {
+        connection: "anthropic",
+        id: "claude-haiku-5-5",
+        name: "Claude Haiku 5.5",
+        detail: terra,
+      },
+    ],
+  },
+  {
     name: "OpenRouter",
     key: /^sk-or-/,
     keyPage: "openrouter",

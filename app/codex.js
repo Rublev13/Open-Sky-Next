@@ -47,7 +47,7 @@ function command() {
     if (win && existsSync(js)) return ["node.exe", [js]];
   }
   throw Error(
-    "Sign in with ChatGPT in Settings first. Opensky adds the Codex CLI for you.",
+    "Sign in with ChatGPT in Settings first. Open Sky Next adds the Codex CLI for you.",
   );
 }
 
@@ -143,7 +143,7 @@ class Server {
     await this.request("initialize", {
       clientInfo: {
         name: "opensky",
-        title: "Opensky",
+        title: "Open Sky Next",
         version: require("../package.json").version,
       },
       capabilities: { experimentalApi: true },
@@ -226,7 +226,7 @@ class Subscription {
   }
   async start() {
     if (!(await this.server.account()))
-      throw Error("Sign in with ChatGPT in Opensky Settings.");
+      throw Error("Sign in with ChatGPT in Open Sky Next Settings.");
     const { data } = await this.server.request("model/list");
     const models = require("./providers").codexModels(data);
     const model = this.model

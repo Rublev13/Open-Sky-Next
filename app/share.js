@@ -14,12 +14,13 @@ class WorkScreen {
     const main = this.screen.getPrimaryDisplay().id;
     return displays
       .filter((d) => this.unique(d.id, displays))
-      .map(({ id, label, bounds }) => ({
+      .map(({ id, label, bounds, scaleFactor = 1 }) => ({
         id,
         main: id === main,
         label,
-        width: bounds.width,
-        height: bounds.height,
+        width: Math.round(bounds.width * scaleFactor),
+        height: Math.round(bounds.height * scaleFactor),
+        scale: Math.round(scaleFactor * 100),
         selected: !this.disconnected && id === (this.id ?? main),
       }))
       .sort((a, b) => Number(b.main) - Number(a.main));
@@ -48,6 +49,22 @@ class WorkScreen {
     const { id } = this.display();
     if (id !== this.screen.getPrimaryDisplay().id) {
       const matches = sources.filter((s) => s.display_id === String(id));
+      // Older Windows capture APIs omit all display IDs. With exactly
+      // two screens and the primary positively identified, one remains.
+      if (
+        number &&
+        sources.length === 2 &&
+        this.all().length === 2 &&
+        this.unique(this.screen.getPrimaryDisplay().id) &&
+        sources.every((s) => !s.display_id && /^screen:\d+:0$/.test(s.id))
+      ) {
+        const main = primarySource(
+          sources,
+          this.screen.getPrimaryDisplay().id,
+          number,
+        );
+        if (main) return sources.find((s) => s !== main) ?? null;
+      }
       return matches.length === 1 ? matches[0] : null;
     }
     if (sources.length === 1 && !sources[0].display_id && this.all().length > 1)
@@ -91,4 +108,14 @@ function createShare(find) {
   };
 }
 
-module.exports = { createShare, primarySource, WorkScreen };
+// Normalize in the chosen display's logical coordinates first. Electron
+// converts the absolute point to physical coordinates exactly once.
+function screenPoint(bounds, point) {
+  const offset = (value, length) =>
+    Math.min(length - 1, Math.max(0, Math.round((value * length) / 1000)));
+  return {
+    x: bounds.x + offset(point.x, bounds.width),
+    y: bounds.y + offset(point.y, bounds.height),
+  };
+}
+module.exports = { createShare, primarySource, WorkScreen, screenPoint };

@@ -95,7 +95,7 @@ class Setup {
       fullscreenable: false,
       hasShadow: mac,
       show: false,
-      title: "Opensky",
+      title: "Open Sky Next",
       webPreferences: {
         preload: path.join(__dirname, "setup-preload.js"),
         sandbox: true,
@@ -309,10 +309,19 @@ class Setup {
       x: Math.round(workArea.x + (workArea.width - width) / 2),
       y: workArea.y + workArea.height - 158 - 22,
       alwaysOnTop: true,
-      skipTaskbar: true,
+      // Alt+Tab must reach the instructions while setup itself is hidden.
+      skipTaskbar: process.platform !== "win32",
       ...(mac ? { type: "panel" } : {}),
     });
     const coach = this.coach;
+    coach.on("closed", () => {
+      if (this.coach !== coach) return;
+      this.coach = null;
+      if (this.active) {
+        this.send("go", "shortcut");
+        this.returnToWindow();
+      }
+    });
     coach.setAlwaysOnTop(true, "floating");
     whenDrawn(coach, () => {
       if (coach.isDestroyed()) return;

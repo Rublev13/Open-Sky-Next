@@ -51,7 +51,7 @@ public sealed class Place {
 
 public sealed class FocusInfo {
   public string window;
-  public Place frame, field;
+  public Place frame, field, visible;
 }
 
 public sealed class ActiveWindow {
@@ -60,6 +60,9 @@ public sealed class ActiveWindow {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Edges edges, int size);
+  struct Edges { public int left, top, right, bottom; }
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, int flags);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pixel point);
@@ -130,6 +133,13 @@ public sealed class ActiveWindow {
     var info = new FocusInfo {
       window = view.window, frame = Place.From(view.root.Current.BoundingRectangle)
     };
+    // A maximized window's invisible resize borders can extend onto a
+    // second display. DWM reports its visible frame in physical pixels.
+    Edges edges;
+    if (IsZoomed(view.handle) && DwmGetWindowAttribute(view.handle, 9, out edges, 16) == 0 &&
+        edges.right > edges.left && edges.bottom > edges.top) {
+      info.visible = Place.From(new Rect(edges.left, edges.top, edges.right-edges.left, edges.bottom-edges.top));
+    }
     try {
       var element = AutomationElement.FocusedElement;
       if (element != null && element.Current.ProcessId != self && element.Current.HasKeyboardFocus &&
@@ -494,6 +504,25 @@ function createAdapter(
   };
 }
 
+// Only subtract narrow, contained resize borders reported by DWM.
+function windowsFocus(focus) {
+  const result = focusData(focus, token);
+  const outer = result?.frame;
+  if (!outer || !focus.visible) return result;
+  const inner = focusData(
+    { window: result.window, frame: focus.visible },
+    token,
+  ).frame;
+  if (!inner) return result;
+  const borders = [
+    inner.x - outer.x,
+    inner.y - outer.y,
+    outer.x + outer.width - inner.x - inner.width,
+    outer.y + outer.height - inner.y - inner.height,
+  ];
+  if (borders.every((n) => n >= 0 && n <= 32)) result.frame = inner;
+  return result;
+}
 // One helper that stays ready between requests, because starting it takes about
 // a second. It only looks when asked, and leaves after a while without work.
 function createKeys(
@@ -540,7 +569,7 @@ function createKeys(
           const { id, focus } = JSON.parse(line);
           current.ready = true;
           failures = 0;
-          current.waiting.get(id)?.(focusData(focus, token));
+          current.waiting.get(id)?.(windowsFocus(focus));
         } catch {
           return gone();
         }

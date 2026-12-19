@@ -90,7 +90,7 @@ function refresh() {
   input.placeholder =
     !$("sheet").hidden && $("sheet").dataset.kind === "reply"
       ? tr("Ask a follow-up…")
-      : hint || tr("Ask Opensky…");
+      : hint || tr("Ask Open Sky Next…");
   $("words").hidden = idle || (mode === "listening" && !said);
   $("words").textContent = said;
   $("rec").hidden = !recording;
@@ -484,7 +484,7 @@ function capture() {
       .getDisplayMedia({ video: { frameRate: 24 }, audio: false })
       .catch((cause) => {
         if (v !== displayVersion) throw Error("Cancelled");
-        throw Error("Opensky couldn’t see the screen.", { cause });
+        throw Error("Open Sky Next couldn’t see the screen.", { cause });
       });
     if (v !== displayVersion) {
       s.getTracks().forEach((t) => t.stop());
@@ -652,6 +652,10 @@ sky.on("ui", async (name, data) => {
       break;
     case "reset":
       reset();
+      break;
+    case "room":
+      setRoom();
+      fit();
       break;
     case "release":
       // A previous task can finish while the microphone is opening.

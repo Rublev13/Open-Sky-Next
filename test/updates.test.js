@@ -10,7 +10,9 @@ const { translate } = require("../app/i18n");
 const release = (version, ...names) => ({
   tag_name: "v" + version,
   assets: names.map((name) => ({
-    name: name.startsWith("latest") ? name : "Opensky-" + version + "-" + name,
+    name: name.startsWith("latest")
+      ? name
+      : "Open-Sky-Next-" + version + "-" + name,
     state: "uploaded",
   })),
 });
@@ -19,7 +21,7 @@ const manifest = {
   version: "0.10.1",
   files: [
     {
-      url: "Opensky-0.10.1-mac-arm64.zip",
+      url: "Open-Sky-Next-0.10.1-mac-arm64.zip",
       sha512: Buffer.alloc(64).toString("base64"),
     },
   ],
@@ -94,7 +96,7 @@ function fixture(answers, overrides = {}) {
     request: async (url) => {
       assert.match(
         url,
-        /^https:\/\/api.github.com\/repos\/saadkamal\/opensky\/releases\?/,
+        /^https:\/\/api.github.com\/repos\/Rublev13\/Open-Sky-Next\/releases\?/,
       );
       return Response.json([mac]);
     },
@@ -119,7 +121,7 @@ test("download and restart are separate user choices", async () => {
   assert.equal(engine.autoDownload, false);
   assert.ok(
     events.includes(
-      "https://github.com/saadkamal/opensky/releases/download/v0.10.1/",
+      "https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.10.1/",
     ),
   );
   assert.ok(!events.includes("install"));
@@ -142,7 +144,7 @@ test("Chinese update prompts preserve version numbers and the choice to defer", 
     });
     await client.check();
     assert.equal(prompt.action, download);
-    assert.match(prompt.title, /Opensky 0\.10\.1/);
+    assert.match(prompt.title, /Open Sky Next 0\.10\.1/);
     assert.match(prompt.text, /0\.6\.2/);
     assert.deepEqual(events, []);
   }
@@ -168,7 +170,7 @@ test("a source build only opens the official release page", async () => {
   await client.check();
   assert.equal(
     target,
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.10.1",
   );
   assert.deepEqual(events, ["View release"]);
 });
@@ -184,7 +186,7 @@ async function daily(answers = [], overrides = {}) {
   return { ...all, offers };
 }
 const address =
-  "https://github.com/saadkamal/opensky/releases/download/v0.10.1/";
+  "https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.10.1/";
 test("a daily check downloads quietly and then offers a restart", async () => {
   const shown = [];
   const { client, events, engine, offers } = await daily([], {
@@ -238,7 +240,7 @@ test("a copy that can’t replace itself gets a link and no download", async () 
   await client.page();
   assert.equal(
     opened,
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.10.1",
   );
 });
 test("Check now on a packaged copy that can’t install offers only the release page", async () => {
@@ -253,7 +255,7 @@ test("Check now on a packaged copy that can’t install offers only the release 
   await client.check();
   assert.deepEqual(events, ["View release", "View release"]);
   assert.deepEqual(opened, [
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.10.1",
   ]);
   assert.equal(client.ready, undefined);
 });
@@ -285,7 +287,7 @@ test("Check now joins a download that already started", async () => {
   await started.promise;
   shown.length = 0;
   await client.check();
-  assert.deepEqual(shown, [["Getting Opensky 0.10.1", 0]]);
+  assert.deepEqual(shown, [["Getting Open Sky Next 0.10.1", 0]]);
   file.resolve();
   await check;
   assert.deepEqual(events, [address, "Restart", "stop", "install"]);
@@ -317,7 +319,7 @@ test("turning it off during the check stops before the download", async () => {
 });
 test("only an installed copy replaces itself", () => {
   const files = new Set([
-    "/Programs/Opensky/Uninstall Opensky.exe",
+    "/Programs/Open Sky Next/Uninstall Open Sky Next.exe",
     "/home/sam/Apps",
   ]);
   const installs = (platform, execPath, env = {}) =>
@@ -328,15 +330,15 @@ test("only an installed copy replaces itself", () => {
       exists: (file) => files.has(file.replaceAll("\\", "/")),
       writable: (folder) => files.has(folder),
     });
-  const app = "Opensky.app/Contents/MacOS/Opensky";
+  const app = "Open Sky Next.app/Contents/MacOS/Open Sky Next";
   assert.ok(installs("darwin", "/Applications/" + app));
   // A disk image, or a download macOS runs from a read-only copy.
-  assert.ok(!installs("darwin", "/Volumes/Opensky/" + app));
+  assert.ok(!installs("darwin", "/Volumes/Open Sky Next/" + app));
   assert.ok(!installs("darwin", "/private/var/x/AppTranslocation/1/d/" + app));
-  assert.ok(installs("win32", "/Programs/Opensky/Opensky.exe"));
-  assert.ok(!installs("win32", "/Downloads/Opensky/Opensky.exe"));
+  assert.ok(installs("win32", "/Programs/Open Sky Next/Open Sky Next.exe"));
+  assert.ok(!installs("win32", "/Downloads/Open Sky Next/Open Sky Next.exe"));
   const image = (folder) =>
-    installs("linux", "/tmp/opensky", { APPIMAGE: folder + "/Opensky" });
+    installs("linux", "/tmp/opensky", { APPIMAGE: folder + "/Open Sky Next" });
   assert.ok(image("/home/sam/Apps"));
   assert.ok(!image("/opt"));
   assert.ok(!installs("linux", "/opt/opensky/opensky"));
@@ -444,7 +446,7 @@ test("download progress ignores non-finite percentages and clamps valid ones", a
   });
   await client.check();
   // Once when the download starts, then for every valid number.
-  const text = "Getting Opensky 0.10.1";
+  const text = "Getting Open Sky Next 0.10.1";
   assert.deepEqual(progress, [
     [text, 0],
     [text, 0],

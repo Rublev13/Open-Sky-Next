@@ -1,5 +1,6 @@
 const { serviceName } = require("./ai");
 const { wholeMessage } = require("./chat-stream");
+const { localModel, endpoint, verifyOllama } = require("./local-services");
 const {
   normalizeBaseUrl,
   chatCompletionsPath,
@@ -9,6 +10,10 @@ const {
 // Prove that a key works before replacing the connection someone already has.
 // These reads cost nothing and carry no voice, screen or request.
 const checks = {
+  anthropic: (model) => [
+    "https://api.anthropic.com/v1/models/" + model,
+    "x-api-key",
+  ],
   openai: (model) => ["https://api.openai.com/v1/models/" + model],
   gemini: (model) => [
     "https://generativelanguage.googleapis.com/v1beta/models/" + model,
@@ -50,6 +55,7 @@ async function checkKey(id, model, key, request = fetch) {
     ...init,
     headers: {
       ...(header ? { [header]: key } : { Authorization: "Bearer " + key }),
+      ...(id === "anthropic" ? { "anthropic-version": "2023-06-01" } : {}),
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
     redirect: "error",
@@ -121,6 +127,13 @@ async function serverRequest(root, path, key, request, data, ms = 8000) {
   });
 }
 async function look(root, model, key, request) {
+  if (!key && root === endpoint("ollama") + "/v1") {
+    try {
+      await verifyOllama(model, request);
+    } catch {
+      throw new Unusable();
+    }
+  }
   const ask = (limit) =>
     serverRequest(
       root,
@@ -178,12 +191,71 @@ async function sees(root, model, key, request) {
     return false;
   }
 }
+const localPaths = { 1234: "/api/v1/models", 11434: "/api/ps" };
+// Metadata only, when the user opens the server form. Don't guess when
+// multiple servers are running. Never send a saved key during discovery.
+async function localServer(request = fetch) {
+  const found = await Promise.all(
+    Object.entries(localPaths).map(async ([port, path]) => {
+      const origin = "http://127.0.0.1:" + port;
+      const data = await serverRequest(
+        origin,
+        path,
+        "",
+        request,
+        null,
+        1500,
+      ).catch(() => null);
+      return Array.isArray(data?.models) ? origin + "/v1" : null;
+    }),
+  );
+  const available = found.filter(Boolean);
+  return available.length === 1 ? available[0] : null;
+}
+
+async function runningModels(url, request) {
+  const path = localPaths[url.port];
+  if (!path || !isLoopback(url.hostname) || url.pathname !== "/v1") return;
+  const data = await serverRequest(
+    url.origin,
+    path,
+    "",
+    request,
+    null,
+    3000,
+  ).catch((error) => {
+    if (error instanceof Refused) throw error;
+    if ([404, 405, 501].includes(error.status)) return;
+    throw new Refused("No answer from this address.");
+  });
+  if (!Array.isArray(data?.models)) return;
+  // LM Studio's OpenAI catalogue includes unloaded models. Probing those
+  // can evict the user's current model or exhaust memory. Use instance IDs.
+  if (url.port === "1234")
+    return data.models
+      .filter(
+        (m) =>
+          m?.type === "llm" &&
+          m.capabilities?.vision !== false &&
+          Array.isArray(m.loaded_instances),
+      )
+      .flatMap((m) => m.loaded_instances.map((instance) => instance?.id));
+  return data.models
+    .filter((m) => localModel(m?.name) && !m.remote_host && !m.remote_model)
+    .map((m) => m.name);
+}
 // Find out what a server has and which models can see. Sends only a tiny test
 // picture, one model at a time, since loading one can fill the memory.
 // Azure lists its base models, not the names people gave their own copies, so
 // a typed name is tested by itself.
 async function inspectServer(address, key, request = fetch, name = "") {
-  const root = normalizeBaseUrl(address);
+  const parsed = new URL(normalizeBaseUrl(address));
+  const knownLocal =
+    isLoopback(parsed.hostname) && Object.hasOwn(localPaths, parsed.port);
+  if (knownLocal && parsed.pathname === "/") parsed.pathname = "/v1";
+  const root = parsed.href.replace(/\/$/, "");
+  const native =
+    !key && root === endpoint("ollama") + "/v1" ? { connection: "ollama" } : {};
   const open = root.startsWith("http:") && !isLoopback(new URL(root).hostname);
   if (name) {
     if (typeof name !== "string" || !modelId.test(name.trim()))
@@ -195,6 +267,7 @@ async function inspectServer(address, key, request = fetch, name = "") {
         root,
         open,
         models: [{ id, sees: passed || null, named: true }],
+        ...native,
       };
     } catch (error) {
       if (error instanceof Refused) throw error;
@@ -212,17 +285,22 @@ async function inspectServer(address, key, request = fetch, name = "") {
     "/chat/completions",
     "/models",
   );
-  const list = await serverRequest(root, listPath, key, request).catch(
-    (error) => {
-      if (error instanceof Refused) throw error;
-      if ([404, 405, 501].includes(error.status)) return {};
-      throw new Refused("No answer from this address.");
-    },
-  );
-  const ids = (Array.isArray(list?.data) ? list.data : [])
-    .map((m) => m?.id)
-    .filter((id) => typeof id === "string" && modelId.test(id))
-    .filter((id) => !unlikely(id));
+  const active = !key ? await runningModels(parsed, request) : undefined;
+  const list = active
+    ? { data: active.map((id) => ({ id })) }
+    : await serverRequest(root, listPath, key, request).catch((error) => {
+        if (error instanceof Refused) throw error;
+        if ([404, 405, 501].includes(error.status)) return {};
+        throw new Refused("No answer from this address.");
+      });
+  const ids = [
+    ...new Set(
+      (Array.isArray(list?.data) ? list.data : [])
+        .map((m) => m?.id)
+        .filter((id) => typeof id === "string" && modelId.test(id))
+        .filter((id) => !unlikely(id)),
+    ),
+  ];
   if (!ids.length)
     throw new Refused(
       "This server didn’t list any models. Load one, or type its name.",
@@ -238,6 +316,6 @@ async function inspectServer(address, key, request = fetch, name = "") {
     (a, b) =>
       Number(b.sees ?? 0.5) - Number(a.sees ?? 0.5) || a.id.localeCompare(b.id),
   );
-  return { root, models, open };
+  return { root, models, open, ...native };
 }
-module.exports = { checkKey, inspectServer, Refused, testPicture };
+module.exports = { checkKey, inspectServer, localServer, Refused, testPicture };

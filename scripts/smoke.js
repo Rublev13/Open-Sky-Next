@@ -218,7 +218,7 @@ app
       assert.equal(art.getSize().width, 1024);
       assert(
         dockImage?.toBitmap().equals(art.toBitmap()),
-        "Expected Opensky's app artwork in the Dock",
+        "Expected Open Sky Next's app artwork in the Dock",
       );
       await run('sky.invoke("set", "show", "bar")');
       await until(() => !app.dock.isVisible(), "menu bar only");
@@ -414,7 +414,7 @@ app
       const entry = require("node:path").join(
         xdg,
         "autostart",
-        "opensky.desktop",
+        "open-sky-next.desktop",
       );
       await run(row("Open at login") + ".click()");
       await check("prefs.startAtLogin === true");
@@ -644,13 +644,13 @@ app
       // process promise too. A second check can then finish normally.
       updates.latest = async () => null;
       const first = updates.check();
-      await notice("Opensky is up to date");
+      await notice("Open Sky Next is up to date");
       await run("openSettings()");
       await until(() => !updates.checking, "closing the update notice");
       await first;
       await run("closeSettings()");
       const second = updates.check();
-      await notice("Opensky is up to date");
+      await notice("Open Sky Next is up to date");
       await run('$("sheet").querySelector(".pri").click()');
       await until(() => !updates.checking, "answering the update notice");
       await second;
@@ -748,6 +748,20 @@ app
       })`),
     );
     // Opensky's own pointer: one at a time, with its tip on the exact place.
+    overlay.webContents.send("mark", { action: "pointer", x: 800, y: 650 });
+    assert(
+      await overlay.webContents.executeJavaScript(`new Promise(resolve=>{
+      function check(){
+        const pointer=document.querySelector(".pointer");
+        if(!pointer)return setTimeout(check,10);
+        const transform=new DOMMatrix(getComputedStyle(pointer).transform);
+        resolve(Math.hypot(transform.m41-innerWidth*0.8,transform.m42-innerHeight*0.65)<80);
+      }
+      check();
+    })`),
+      "The first pointer should appear near its destination",
+    );
+    overlay.webContents.send("clear");
     overlay.webContents.send("mark", { action: "pointer", x: 100, y: 100 });
     overlay.webContents.send("mark", { action: "pointer", x: 500, y: 400 });
     overlay.webContents.send("mark", { action: "tap" });
@@ -1327,7 +1341,7 @@ app
         await until(() => displayAnswers.length === 3, "a refusal");
         assert.equal(displayAnswers[2], null);
         await check(
-          'window.shareError === "Opensky couldn’t see the screen." && !opening',
+          'window.shareError === "Open Sky Next couldn’t see the screen." && !opening',
         );
       } finally {
         desktopCapturer.getSources = getSources;
@@ -1415,9 +1429,9 @@ app
     }
     // The bar and its settings follow the language of the computer.
     for (const [locale, ask, language] of [
-      ["ko-KR", "Opensky에 요청하세요…", "ko"],
-      ["zh-Hans", translate("zh-Hans", "Ask Opensky…"), "zh-Hans"],
-      ["zh-Hant", translate("zh-Hant", "Ask Opensky…"), "zh-Hant"],
+      ["ko-KR", "Open Sky Next에 요청하세요…", "ko"],
+      ["zh-Hans", translate("zh-Hans", "Ask Open Sky Next…"), "zh-Hans"],
+      ["zh-Hant", translate("zh-Hant", "Ask Open Sky Next…"), "zh-Hant"],
     ]) {
       await run(
         `setUiLanguage("${locale}"); prefs.locale = "${locale}"; applyPrefs(prefs)`,

@@ -19,6 +19,7 @@ const askLess = (config) =>
 const listensOnOpen = (config, { voiceHere, direct }) =>
   config.voice !== false && (config.autoListen ?? (voiceHere && !direct));
 const names = {
+  anthropic: "Anthropic",
   openai: "OpenAI",
   google: "Google",
   api: "OpenAI",
@@ -32,6 +33,7 @@ const names = {
 };
 // Two ways to use one service share its key.
 const slots = {
+  anthropic: "anthropicSecret",
   openai: "secret",
   google: "geminiSecret",
   api: "secret",
@@ -44,6 +46,7 @@ const slots = {
   gemini: "geminiSecret",
 };
 const variables = {
+  anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   api: "OPENAI_API_KEY",
@@ -75,6 +78,7 @@ const liveModels = {
   routerlive: ["google/gemini-3.8-live"],
 };
 const defaults = {
+  anthropic: "claude-sonnet-5-5",
   openai: "gpt-6.1-terra",
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
@@ -219,6 +223,11 @@ function saveConfig(config, prefs, storage, env = process.env) {
     const slot = slots[id];
     if (remove) delete next[slot];
     if (key) {
+      if (
+        (id === "anthropic" && !key.startsWith("sk-ant-api")) ||
+        (id !== "anthropic" && key.startsWith("sk-ant-"))
+      )
+        throw Error("Use an Anthropic API key only with Anthropic.");
       if (activeVariable(id, next, env))
         throw Error("The environment key is active.");
       if (

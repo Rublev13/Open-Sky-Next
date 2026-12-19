@@ -41,10 +41,13 @@ function movePointer({ x, y, slow }) {
     peak.innerHTML =
       '<svg viewBox="12 20 102 80"><path d="M18 87 65 29q4-5 7 1l37 57-38-24z"/></svg>';
     peak.className = "pointer";
-    document.body.append(peak);
-    // The first time, it comes up from a little below.
+    // Install the initial transform before the first style resolution.
+    // Otherwise Chromium can start the transition from the screen origin.
+    peak.style.transition = "none";
     peak.style.transform = at + " translate(40px, 60px)";
+    document.body.append(peak);
     void peak.offsetWidth;
+    peak.style.removeProperty("transition");
   }
   peak.className = slow ? "pointer slow" : "pointer";
   peak.style.transform = at;

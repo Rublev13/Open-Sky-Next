@@ -2,8 +2,11 @@
 // button was pressed. The tasks themselves run through the bar.
 const $ = (id) => document.getElementById(id);
 const tell = (action) => () => sky.send("coach", action);
+window.addEventListener("focus", () => $("title").focus());
 function guide(card) {
   if (!card) return;
+  const reviewing =
+    document.hasFocus() && $("row").contains(document.activeElement);
   $("title").textContent = card.title;
   $("text").textContent = card.text;
   $("row").replaceChildren(
@@ -17,6 +20,7 @@ function guide(card) {
       ? btn("pri", card.next, tell("next"))
       : h("button.link", { onclick: tell("next") }, card.skip),
   );
+  if (reviewing) $("title").focus();
 }
 sky.on((name, data) => {
   if (name === "guide") guide(data);

@@ -8,6 +8,16 @@ const office = (exe) => [
   "Microsoft Office/Office16/" + exe,
 ];
 const apps = {
+  chrome: {
+    label: "Google Chrome",
+    paths: ["Google/Chrome/Application/chrome.exe"],
+    user: "Google/Chrome/Application/chrome.exe",
+  },
+  firefox: {
+    label: "Mozilla Firefox",
+    paths: ["Mozilla Firefox/firefox.exe"],
+    user: "Mozilla Firefox/firefox.exe",
+  },
   edge: {
     label: "Microsoft Edge",
     paths: ["Microsoft/Edge/Application/msedge.exe"],

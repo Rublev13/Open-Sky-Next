@@ -180,10 +180,10 @@ const pages = {
       ),
       prefs.platform !== "linux" &&
         row(
-          tr("Show Opensky in"),
+          tr("Show Open Sky Next in"),
           "",
           segments(
-            tr("Show Opensky in"),
+            tr("Show Open Sky Next in"),
             [
               ["bar", tr(places[0])],
               ["dock", tr(places[1])],
@@ -318,7 +318,27 @@ const pages = {
   },
   switch() {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
+    // Recheck stored keys in the main process. The renderer only knows
+    // whether one exists, never the secret itself.
+    const saved = services.flatMap((service) => {
+      const option = service.models.find((m) => !m.live) || service.models[0];
+      const id = option.connection;
+      const key = prefs.credentials[id];
+      if (serviceFor(prefs.provider) === service || !(key?.saved || key?.env))
+        return [];
+      const model = prefs.models[id] || option.id;
+      return [
+        opens(
+          service.name,
+          modelName(model),
+          quietly(async () => {
+            if (await connect(id, model)) go("ai");
+          }),
+        ),
+      ];
+    });
     return [
+      ...saved,
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
       opens(
         tr("On {computer}", { computer: here() }),
@@ -335,6 +355,9 @@ const pages = {
         tr("On your network or online"),
         setup("server"),
       ),
+      opens("Claude Code · Gemini CLI", "MCP · " + tr("Open the guide"), () =>
+        sky.invoke("getKey", "clients").catch(fail),
+      ),
       tip(tr("Your current AI stays connected until the new one works.")),
     ];
   },
@@ -349,7 +372,7 @@ const pages = {
       section("language", tr("Language"), languageName(prefs.language)),
       prefs.voice &&
         toggles(
-          tr("Start listening when Opensky opens"),
+          tr("Start listening when Open Sky Next opens"),
           prefs.hears === "ai" &&
             tr(
               "Your voice and screen go to {service} until you stop. This can cost money.",
@@ -431,7 +454,7 @@ const pages = {
           {
             value: "never",
             title: tr("Never"),
-            detail: tr("Opensky acts without checking with you."),
+            detail: tr("Open Sky Next acts without checking with you."),
           },
         ],
         prefs.reviewMode,
@@ -471,13 +494,13 @@ const pages = {
       return [
         tip(
           tr(
-            "Your desktop doesn’t let apps set this. Add a shortcut in its keyboard settings that opens Opensky.",
+            "Your desktop doesn’t let apps set this. Add a shortcut in its keyboard settings that opens Open Sky Next.",
           ),
         ),
       ];
     return [
       caps(prefs.shortcutKeys),
-      tip(tr("Opens and hides Opensky from any app.")),
+      tip(tr("Opens and hides Open Sky Next from any app.")),
       two(btn("sec", tr("Change"), () => recordShortcut())),
     ];
   },
@@ -491,19 +514,21 @@ const pages = {
       section(
         "instructions",
         tr("Instructions"),
-        tr("How Opensky should work with you"),
+        tr("How Open Sky Next should work with you"),
       ),
       prefs.screens?.length > 0 &&
         h(".lab", null, tr("Screen to share until you quit")),
       prefs.screens?.length > 0 &&
         choices(
           tr("Screen to share until you quit"),
-          prefs.screens.map(({ id, main, label, width, height }, i) => ({
+          prefs.screens.map(({ id, main, label, width, height, scale }, i) => ({
             value: id,
             title: main
               ? tr("Main screen")
               : tr("Screen {number}", { number: i + 1 }),
-            detail: [label, width + " × " + height].filter(Boolean).join(" · "),
+            detail: [width + " × " + height, scale && scale + "%", label]
+              .filter(Boolean)
+              .join(" · "),
           })),
           prefs.screens.find((s) => s.selected)?.id,
           attempt((id) => set("workScreen", id)),
@@ -598,7 +623,7 @@ const pages = {
   },
   updates() {
     return [
-      row("Opensky " + prefs.version, prefs.updateProgress, ""),
+      row("Open Sky Next " + prefs.version, prefs.updateProgress, ""),
       prefs.packaged &&
         toggles(
           tr(prefs.updatesItself ? "Update automatically" : "Check every day"),

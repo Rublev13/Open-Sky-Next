@@ -92,7 +92,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     move() {},
     click: () => {
       state.sent.push(["click"]);
-      state.clicks++; // Windows counts Opensky's own presses too.
+      state.clicks++; // Windows counts Open Sky Next's own presses too.
       state.onClick?.();
     },
   };

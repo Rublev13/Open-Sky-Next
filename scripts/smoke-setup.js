@@ -58,7 +58,7 @@ module.exports = async function checkSetup({
     await title("Voice needs one more step");
     await next();
   } else {
-    await title("Let Opensky hear you");
+    await title("Let Open Sky Next hear you");
     if (mac) {
       access.refuse = true;
       await next();
@@ -175,6 +175,16 @@ module.exports = async function checkSetup({
     "the first practice request",
   );
   assert(bar.isVisible(), "Practice uses the real bar");
+  assert(
+    await guide(
+      'document.getElementById("title").tabIndex === 0 && document.getElementById("title").getAttribute("aria-describedby") === "text"',
+    ),
+    "Practice instructions must be reachable before Skip",
+  );
+  assert(
+    await guide('document.querySelector("#row button.link")?.tabIndex === 0'),
+    "Skip must be keyboard accessible",
+  );
   // A finished request moves the practice on. Nothing is sent to an AI here.
   await bar.webContents.executeJavaScript('sky.send("command","label Ready")');
   await until(
@@ -182,7 +192,7 @@ module.exports = async function checkSetup({
     "the practice to notice a finished request",
   );
   await run('go("ready")');
-  await title("Opensky is ready");
+  await title("Open Sky Next is ready");
   await until(() => !find("coach"), "the practice panel to close");
   // Closing setup here must not start it again next time.
   assert.equal(

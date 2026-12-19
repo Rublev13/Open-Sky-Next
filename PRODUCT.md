@@ -1,4 +1,6 @@
-# The Opensky product guide
+# Open Sky Next product guide
+
+This guide retains the OpenSky 0.9.4 design reference and screenshots. The Open Sky Next notes below describe changes in 0.9.5. See the [fork README](README.md) for downloads and the [test report](docs/next-issues.md) for verification limits. The Windows preview has a separate profile and manual updates. Original release instructions and signatures apply only to upstream builds.
 
 Everything Opensky does, in one place: what each feature is for, how it behaves, the rules it has to follow, what it looks like, where it works and which files make it happen.
 
@@ -217,6 +219,8 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 **Code and tests.** [setup-window.js](app/setup-window.js) owns the windows, [setup.js](app/setup.js) draws each step, and [coach.js](app/coach.js) guides the practice. [sky.js](app/sky.js) and [examples.js](app/examples.js) draw the pictures. Tests: [setup](test/setup.test.js), [setup window](test/setup-window.test.js), [onboarding](test/onboarding.test.js).
 
 ## Your AI
+
+**Open Sky Next 0.9.5.** Opening the blank server form checks the two default loopback addresses for loaded LM Studio and Ollama models. Only a single matching server is suggested. Typed values take priority. A model can be entered manually if discovery fails. The vision test uses a synthetic image. The private model download can pause and the free-space check counts the bytes still needed. Switching to a stored API key rechecks it in the main process. Anthropic API keys have a separate provider. [Claude Code and Gemini CLI](docs/clients.md) can request individual desktop actions from a separate MCP process. Those clients handle their own sign-in.
 
 Opensky doesn’t have an AI of its own. You choose one, and you can change it whenever you like. There are four ways in, and each one ends with a model already picked.
 
@@ -482,6 +486,8 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 **Code and tests.** [commands.js](app/commands.js), [shortcuts.js](app/shortcuts.js) for the phrases, [phrases.json](app/phrases.json) for other languages, and [windows-apps.js](app/windows-apps.js) for apps on Windows. Tests: [shortcuts](test/shortcuts.test.js), [core](test/core.test.js), [Windows apps](test/windows-apps.test.js).
 
 ## Seeing the screen
+
+**Open Sky Next 0.9.5.** Screen choices include physical resolution and display scale. Selection lasts until quit. A display change invalidates stale capture. Windows keeps the bar and review on the chosen work area and uses the visible frame of maximized windows when checking whether they span screens. The [display probe](scripts/check-displays.js) tests real display bounds and can optionally verify stream dimensions. It sends no pointer input.
 
 Your AI needs to see the screen to help with it. Opensky takes a picture of the shared screen when you ask for something and another after each batch of steps. Pictures are reduced to at most 1,440 pixels on the longest side.
 

@@ -439,6 +439,23 @@ async function ready(desk) {
   return desk;
 }
 
+test("maximized windows use visible DWM bounds, never a partial or unrelated frame", async () => {
+  const { adapter, children } = await ready(keys());
+  const display = { x: -1920, y: 537, width: 1920, height: 1032 };
+  const outer = { x: -1928, y: 529, width: 1936, height: 1048 };
+  for (const [visible, expected] of [
+    [display, display],
+    [null, outer],
+    [{ ...display, x: 0 }, outer],
+    [{ ...display, width: 40 }, outer],
+  ]) {
+    const asked = adapter.focus();
+    await turn();
+    children[0].answer({ ...focus, frame: outer, visible, field: null });
+    assert.deepEqual((await asked).frame, expected);
+  }
+  adapter.dispose();
+});
 test("Windows treats an odd answer about the keys as unknown", async () => {
   const { adapter, children } = await ready(keys());
   for (const [answer, expected] of [

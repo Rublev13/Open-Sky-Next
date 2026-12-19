@@ -434,7 +434,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false } = {},
+    { requireReview = false, background = false, external = false } = {},
   ) {
     const { signal, observation } = this;
     this.cached = null;
@@ -465,7 +465,7 @@ class Guard {
       if (repeats(this.attempt, this.retry))
         throw Error("Paused · That action had no visible effect.");
     }
-    const review = needsReview(step, item);
+    const review = external || needsReview(step, item);
     if (step.action === "move" && step.x != null && observation) {
       const now = await this.read();
       signal.throwIfAborted();

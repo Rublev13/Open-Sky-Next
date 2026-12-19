@@ -28,6 +28,13 @@ if (waylandOnly && !wayland) {
 
 const fs = require("node:fs");
 const path = require("node:path");
+const mcp = process.argv.includes("--mcp");
+if (mcp) {
+  // Keep the MCP process separate from regular sessions, keys and login.
+  const dir = path.join(app.getPath("appData"), "Open Sky Next MCP");
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath("userData", dir);
+}
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -57,6 +64,7 @@ const { WhisperServer } = require("./whisper");
 const { Subscription, Server } = require("./codex");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
+const { Anthropic } = require("./vercel");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
 const {
   takeProviderEnvironment,
@@ -73,7 +81,7 @@ const {
   listensOnOpen,
 } = require("./providers");
 const { setOption } = require("./options");
-const { checkKey, inspectServer } = require("./connections");
+const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
@@ -85,7 +93,13 @@ const { Presence } = require("./presence");
 const { normalizeBaseUrl } = require("./gateway-url");
 const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
-const { compact, BarBounds, onlyRoom } = require("./bar-bounds");
+const {
+  compact,
+  BarBounds,
+  onlyRoom,
+  placeWindow,
+  placeBar,
+} = require("./bar-bounds");
 const {
   Visibility,
   everywhere,
@@ -116,7 +130,7 @@ const {
 } = require("./controls/review");
 const { paste } = require("./paste");
 const { portalDisplay, portalSource } = require("./gnome");
-const { createShare, WorkScreen } = require("./share");
+const { createShare, WorkScreen, screenPoint } = require("./share");
 const { Login, LOGIN_FLAG } = require("./login");
 const {
   pointerMode,
@@ -340,7 +354,9 @@ const guard = new Guard({
         locale,
         display: shared(),
         anchor:
-          driver.gnome || workScreen.id != null ? undefined : layout.anchor(),
+          driver.gnome || workScreen.id != null
+            ? undefined
+            : layout.anchor(shared().workArea),
         globalKeys: !driver.gnome,
         listen: spoken ? listenForAnswer : undefined,
         onEnd: (why, question) => {
@@ -388,6 +404,7 @@ const guard = new Guard({
   patchMatches,
 });
 function reviewMode() {
+  if (mcp) return "all";
   return reviewLevel(config);
 }
 // The answer to a question is always recognized on this computer. Without a
@@ -456,6 +473,8 @@ const permissionState = () =>
   );
 const login = new Login({ app });
 const updates = new Updates({
+  // Preview releases are distributed manually until signing is configured.
+  installs: () => false,
   tr,
   app,
   shell,
@@ -501,7 +520,7 @@ function tellNews() {
   if (quietOpen) return void (quietOpen = false);
   if (config.asksLess === false)
     return ui("offer", {
-      title: tr("Opensky asks less now"),
+      title: tr("Open Sky Next asks less now"),
       text: tr(
         "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.",
       ),
@@ -513,13 +532,13 @@ function tellNews() {
     return ui("offer", {
       ...(updates.installs()
         ? {
-            title: tr("Opensky keeps itself up to date"),
+            title: tr("Open Sky Next keeps itself up to date"),
             text: tr(
               "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.",
             ),
           }
         : {
-            title: tr("Opensky checks for updates"),
+            title: tr("Open Sky Next checks for updates"),
             text: tr(
               "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.",
             ),
@@ -534,12 +553,12 @@ function tellNews() {
   ui("offer", {
     ...(updates.ready
       ? {
-          title: tr("Opensky {version} is ready", { version }),
+          title: tr("Open Sky Next {version} is ready", { version }),
           text: tr("It restarts in a few seconds and keeps your settings."),
           right: { label: tr("Restart"), act: "update:restart" },
         }
       : {
-          title: tr("Opensky {version} is available", { version }),
+          title: tr("Open Sky Next {version} is available", { version }),
           text: tr("This copy can’t update itself. Download the new one."),
           right: { label: tr("View release"), act: "update:page" },
         }),
@@ -678,7 +697,7 @@ handle("startAtLogin", (enabled) => {
 handle("openLink", (address) => {
   const url = URL.parse(address);
   if (url?.protocol !== "https:" || url.username || url.password)
-    throw Error("Opensky only opens secure web addresses.");
+    throw Error("Open Sky Next only opens secure web addresses.");
   return shell.openExternal(url.href);
 });
 handle("openSetup", (step) => setup.open(step));
@@ -739,7 +758,7 @@ handle("connector", async () => {
         {
           space: "There isn’t enough free space for the ChatGPT connector.",
           changed:
-            "The ChatGPT connector didn’t arrive intact, so Opensky threw it away. Try again.",
+            "The ChatGPT connector didn’t arrive intact, so Open Sky Next threw it away. Try again.",
         }[error.kind] ||
           "The ChatGPT connector couldn’t be downloaded. Check your internet connection.",
       );
@@ -821,7 +840,7 @@ handle("connect", async (choice) => {
   // “Never ask” was a choice for the AI they had. Say that it ended.
   if (next.reviewMode !== before)
     end("notice", {
-      title: tr("Opensky asks again"),
+      title: tr("Open Sky Next asks again"),
       text: tr(
         "You switched AI, so it checks with you before anything that matters.",
       ),
@@ -842,6 +861,7 @@ handle("forgetKey", () => {
   refreshSettings();
   return settings();
 });
+handle("localServer", () => localServer());
 handle("inspectServer", (address, key, name) =>
   inspectServer(
     address,
@@ -922,7 +942,7 @@ handle("permissions", async (action) => {
     shell.openExternal("ms-settings:privacy-microphone");
   if (action === "help" && linux)
     shell.openExternal(
-      "https://github.com/saadkamal/opensky/blob/main/docs/linux.md",
+      "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/linux.md",
     );
   return permissionState();
 });
@@ -931,7 +951,7 @@ handle("testAccess", async () => {
   if (driver.gnome) await testSharing();
   const frame = await media("frame");
   const image = nativeImage.createFromDataURL(frame);
-  if (image.isEmpty()) throw Error("Opensky couldn’t see the screen.");
+  if (image.isEmpty()) throw Error("Open Sky Next couldn’t see the screen.");
   if (!busy && !voice) ui("release");
   const state = permissionState();
   if (config.voice !== false && !hearsDirectly() && !linux)
@@ -944,7 +964,7 @@ function position(size) {
   const bounds = bar.getBounds();
   const next = layout.fit(screen, bounds, size);
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
-    bar.setBounds(next);
+    placeBar(bar, next, screen, driver);
   // macOS draws the shadow from the shape of the window's contents.
   if (mac) bar.invalidateShadow();
 }
@@ -1178,15 +1198,15 @@ function stop(message = "") {
   closeLabelWorker();
   voice = busy = holding = false;
   visibility?.restore();
-  presence?.setToolTip("Opensky");
+  presence?.setToolTip("Open Sky Next");
   globalShortcut.unregister("Escape");
   ui("reset");
   if (message) problem(message);
 }
 function listeningTip() {
   return liveModels[provider()] || provider() === "minicpm"
-    ? tr("Opensky · Sharing screen and microphone")
-    : tr("Opensky · Listening");
+    ? tr("Open Sky Next · Sharing screen and microphone")
+    : tr("Open Sky Next · Listening");
 }
 function finish(message, kind = "done") {
   if (guard.unverified || guard.unverifiedClick) {
@@ -1199,7 +1219,7 @@ function finish(message, kind = "done") {
   guard.reset(numbers.active);
   restPointer();
   visibility?.restore();
-  presence?.setToolTip(voice ? listeningTip() : "Opensky");
+  presence?.setToolTip(voice ? listeningTip() : "Open Sky Next");
   disarm();
   busy = false;
   if (holding === "interrupted") holding = "clicked";
@@ -1348,7 +1368,7 @@ async function takeMedia(kind, arg) {
 }
 function mark(s) {
   if (!overlay || overlay.isDestroyed()) return;
-  if (!overlay.isVisible()) overlay.setBounds(shared().bounds);
+  if (!overlay.isVisible()) placeWindow(overlay, shared().bounds);
   overlay.showInactive();
   overlay.webContents.send("mark", s);
   clearTimeout(clearMarks);
@@ -1364,7 +1384,7 @@ async function showPointer({ x, y }) {
   if (!overlay || overlay.isDestroyed()) return;
   clearTimeout(pointerTimer);
   clearTimeout(clearMarks);
-  if (!overlay.isVisible()) overlay.setBounds(shared().bounds);
+  if (!overlay.isVisible()) placeWindow(overlay, shared().bounds);
   pointing = true;
   overlay.setContentProtection(true);
   overlay.showInactive();
@@ -1621,7 +1641,8 @@ async function execute(steps, localOnly, resolveStep) {
     const before = localOnly
       ? {}
       : await guard.before(s, check, {
-          requireReview: !!resolveStep,
+          requireReview: mcp || !!resolveStep,
+          external: mcp,
           background,
         });
     if (token !== epoch) throw Error("Cancelled");
@@ -1697,7 +1718,7 @@ async function execute(steps, localOnly, resolveStep) {
       if (token !== epoch) return;
       const file = path.join(
         app.getPath("videos"),
-        "Opensky-" + Date.now() + ".webm",
+        "Open-Sky-Next-" + Date.now() + ".webm",
       );
       await fs.promises.writeFile(file, Buffer.from(data));
       result = localOnly
@@ -1720,15 +1741,8 @@ async function execute(steps, localOnly, resolveStep) {
     }
     if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
       throw Error("Allow Accessibility in Settings to control apps.");
-    const p = s.x != null &&
-      (a === "move" || pointerInput) && {
-        x:
-          bounds.x +
-          Math.min(bounds.width - 1, Math.round((s.x * bounds.width) / 1000)),
-        y:
-          bounds.y +
-          Math.min(bounds.height - 1, Math.round((s.y * bounds.height) / 1000)),
-      };
+    const p =
+      s.x != null && (a === "move" || pointerInput) && screenPoint(bounds, s);
     if (ownPointer && (a === "move" || pointerInput)) {
       // Without a place, it means where the person is pointing.
       const at = p || (await check());
@@ -1871,6 +1885,7 @@ function connect() {
   const Client = {
     chatgpt: Subscription,
     openai: OpenAI,
+    anthropic: Anthropic,
     google: Google,
     api: Live,
     gemini: Gemini,
@@ -1890,7 +1905,9 @@ function connect() {
   // bar stays, with Stop in reach.
   function prepare() {
     if (!reviewing() && visibility.park()) {
-      presence?.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
+      presence?.setToolTip(
+        voice ? listeningTip() : tr("Open Sky Next · Working"),
+      );
       settled = delay(55);
     }
   }
@@ -1977,6 +1994,9 @@ function connect() {
 }
 ipcMain.handle("settings", settings);
 const links = {
+  clients:
+    "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/clients.md",
+  anthropic: "https://platform.claude.com/settings/keys",
   openai: "https://platform.openai.com/api-keys",
   google: "https://aistudio.google.com/apikey",
   openrouter: "https://openrouter.ai/settings/keys",
@@ -1984,7 +2004,8 @@ const links = {
     "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
   deepseek: "https://platform.deepseek.com/api_keys",
   trustedrouter: "https://trustedrouter.com/console/api-keys",
-  voiceGuide: "https://github.com/saadkamal/opensky/blob/main/docs/linux.md",
+  voiceGuide:
+    "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/linux.md",
 };
 handle("getKey", (id) => {
   if (Object.hasOwn(links, id)) return shell.openExternal(links[id]);
@@ -2054,7 +2075,7 @@ async function startListening(requested, automatic) {
   }
   if (!hearsDirectly() && !whisperLanguage(config.language))
     throw Error(
-      "Opensky can’t turn this language into text on this computer yet. Type instead, or choose another language.",
+      "Open Sky Next can’t turn this language into text on this computer yet. Type instead, or choose another language.",
     );
   if (mac)
     await requestMicrophone(systemPreferences, null).catch((error) => {
@@ -2188,7 +2209,8 @@ async function waylandCommand(event, input) {
       else mark(step);
     } else {
       if (previous?.error) throw previous.error;
-      if (!previous) throw Error("Focus a window before opening Opensky.");
+      if (!previous)
+        throw Error("Focus a window before opening Open Sky Next.");
       await wayland.send(step, previous, guard.signal, () => {
         if (!bar.isFocused() || !previous)
           throw Error("Paused · The target changed. Ask again.");
@@ -2414,6 +2436,97 @@ function cleanup() {
   onDevice?.close();
   setup?.close();
 }
+function serveDesktop() {
+  const { dialog } = require("electron");
+  const releaseFrame = () => {
+    sharing.end();
+    ui("release");
+  };
+  require("./mcp").serve(
+    {
+      current: () => epoch,
+      cancel: () => stop(),
+      async capture() {
+        stop();
+        guard.access.warm?.();
+        const mine = epoch;
+        const displays = workScreen.all();
+        const options =
+          displays.length === 1
+            ? displays.map((d) => ({
+                id: d.id,
+                label: d.label,
+                width: Math.round(d.bounds.width * d.scaleFactor),
+                height: Math.round(d.bounds.height * d.scaleFactor),
+                scale: d.scaleFactor * 100,
+              }))
+            : workScreen.options();
+        if (!options.length || compositor || waylandOnly) throw Error();
+        const { response } = await dialog.showMessageBox({
+          type: "question",
+          title: "Open Sky Next · MCP",
+          message: "Share one screenshot with the connected MCP client?",
+          detail:
+            "The client may send this picture to its AI provider. Choose a display only if you requested this. Each action needs separate approval.",
+          buttons: [
+            "Cancel",
+            ...options.map(
+              (d, i) =>
+                i +
+                1 +
+                " · " +
+                (d.label || "Display") +
+                " · " +
+                d.width +
+                " × " +
+                d.height +
+                " · " +
+                d.scale +
+                "%",
+            ),
+          ],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        const selected = options[response - 1];
+        if (!selected || mine !== epoch) throw Error();
+        if (displays.length > 1) workScreen.choose(selected.id);
+        if (shared().id !== selected.id) throw Error();
+        await delay(300);
+        if (mine !== epoch) throw Error();
+        busy = true;
+        watchEscape();
+        try {
+          const hands = guard.hands();
+          const frame = await media("frame");
+          if (mine !== epoch || !frame) throw Error();
+          guard.saw(frame, hands);
+          await guard.observe(frame, false);
+          if (mine !== epoch) throw Error();
+          arm();
+          idleTimer = setTimeout(() => stop(), 60000);
+          return frame;
+        } catch (error) {
+          stop();
+          throw error;
+        } finally {
+          releaseFrame();
+        }
+      },
+      async act(step) {
+        clearTimeout(idleTimer);
+        if (!busy || !guard.observation) throw Error();
+        try {
+          await act([step]);
+        } finally {
+          stop();
+        }
+      },
+    },
+    () => app.quit(),
+  );
+}
 if (relaunch) {
   app.relaunch({
     // An AppImage unmounts its own executable when it exits.
@@ -2448,7 +2561,7 @@ else
         if (busy || voice) stop(message);
       };
     }
-    if (fs.existsSync(configPath)) {
+    if (!mcp && fs.existsSync(configPath)) {
       try {
         const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
         if (saved && typeof saved === "object")
@@ -2457,7 +2570,14 @@ else
         console.warn("Could not read preferences. Using defaults.");
       }
     }
-    packagedWhisper();
+    if (!mcp) packagedWhisper();
+    else
+      config = {
+        voice: false,
+        autoListen: false,
+        onboarded: true,
+        reviewMode: "all",
+      };
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
     // Voice works with every model here. Keep the choice of anyone who made one.
     if (whisper) config = { localVoice: true, ...config };
@@ -2493,7 +2613,24 @@ else
       });
     bar.on("focus", barFocused);
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
-    bar.setBounds(layout.place(primary().workArea, null));
+    const initialDisplay = primary();
+    placeBar(
+      bar,
+      layout.place(initialDisplay.workArea, null, compact, initialDisplay),
+      screen,
+      driver,
+    );
+    if (process.platform === "win32") {
+      let lastDisplay = initialDisplay.id;
+      bar.on("moved", () => {
+        if (bar.isDestroyed()) return;
+        const id = screen.getDisplayMatching(bar.getBounds()).id;
+        if (lastDisplay === id) return;
+        lastDisplay = id;
+        position();
+        ui("room");
+      });
+    }
     if (process.platform === "win32")
       stopActiveWatch = watchActiveWindow(bar, () => {
         previous = driver.active();
@@ -2529,22 +2666,26 @@ else
     };
     hotkey = new Hotkey(globalShortcut, toggle);
     // GNOME and the Wayland-only mode set their shortcut in the desktop.
-    if (!driver.gnome && !waylandOnly)
+    if (!mcp && !driver.gnome && !waylandOnly)
       hotkey.start(config.shortcut).then((value) => {
         shortcut = value;
         refreshSettings();
         presence.refresh();
       });
-    presence = new Presence({ state: presenceState, choose, open: show, tr });
-    applyPresence();
-    if (!waylandOnly) updates.schedule(config.automaticUpdates);
+    if (!mcp) {
+      presence = new Presence({ state: presenceState, choose, open: show, tr });
+      applyPresence();
+      if (!waylandOnly) updates.schedule(config.automaticUpdates);
+    }
     // macOS activates the app on its first launch. That must not reveal a
     // login start; a later Dock click still opens the bar.
     app.on("activate", (_, visible) => {
+      if (mcp) return;
       if (setup?.active) return visible ? undefined : setup.returnToWindow();
       if (!startedAtLogin || barReady) open();
     });
     app.on("second-instance", (_, argv, _cwd, data) => {
+      if (mcp) return;
       if (argv.includes("--stop")) {
         stop();
         if (!bar.isDestroyed()) bar.hide();
@@ -2559,6 +2700,10 @@ else
     function displayChanged(_, display, metrics) {
       if (bar.isDestroyed()) return;
       if (onlyRoom(metrics)) return position();
+      if (mcp) {
+        stop();
+        return;
+      }
       if (
         busy ||
         voice ||
@@ -2567,7 +2712,14 @@ else
         numberedEpoch === epoch
       )
         stop(tr("Display changed. Ask again."));
+      else {
+        sharing.end();
+        ui("release");
+        clearOverlay();
+      }
+      request = "";
       if (!linux) refreshSettings();
+      ui("room");
       position();
     }
     screen.on("display-metrics-changed", displayChanged);
@@ -2579,6 +2731,7 @@ else
     // A login launch waits in the tray; the shortcut and tray menu still work.
     bar.once("ready-to-show", () => {
       barReady = true;
+      if (mcp) return serveDesktop();
       if (startedAtLogin) return;
       if (!waylandOnly && !config.onboarded)
         return setup.open(config.setupStep || "welcome");

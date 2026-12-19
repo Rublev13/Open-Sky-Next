@@ -13,15 +13,15 @@ const { endpoint } = require("../app/local-services");
 
 test("allow only named folders and apps, including polite spoken requests", () => {
   for (const [input, name] of [
-    ["Hey Opensky, can you open Chrome?", "chrome"],
+    ["Hey Open Sky Next, can you open Chrome?", "chrome"],
     ["Hey, Open Sky, can you open Chrome?", "chrome"],
-    ["Opensky, please open my Downloads folder.", "downloads"],
+    ["Open Sky Next, please open my Downloads folder.", "downloads"],
     ["Open the desktop", "desktop"],
     ["Open my documents", "documents"],
     ["Could you open pictures, please?", "pictures"],
     ["Please can you open Chrome?", "chrome"],
     [
-      "Hey Opensky, please could you please open my Downloads folder",
+      "Hey Open Sky Next, please could you please open my Downloads folder",
       "downloads",
     ],
     ["open videos", "videos"],
@@ -131,7 +131,14 @@ test("Chinese arrow commands send one key only for an exact request", () => {
 });
 
 test("model shortcuts are checked before any step in the batch runs", () => {
-  for (const text of ["f5", "shift", "alt+", "a+b", "ctrl+--help", "__proto__"])
+  for (const text of [
+    process.platform === "win32" ? "f25" : "f5",
+    "shift",
+    "alt+",
+    "a+b",
+    "ctrl+--help",
+    "__proto__",
+  ])
     assert.throws(
       () =>
         validate([
@@ -192,7 +199,13 @@ test("normalizeShortcut keeps every component, leaving empty ones invalid", () =
     ["a+b", "a+b"],
   ])
     assert.equal(normalizeShortcut(value), normalized, value);
-  for (const text of ["f5", "shift", "ctrl+--help", "__proto__", "plus"])
+  for (const text of [
+    process.platform === "win32" ? "f25" : "f5",
+    "shift",
+    "ctrl+--help",
+    "__proto__",
+    "plus",
+  ])
     assert.throws(
       () => validate([{ action: "press", text }]),
       /Unsupported shortcut/,
@@ -214,7 +227,7 @@ test("press commands accept key aliases and stay strict about non-chords", () =>
   for (const [input, text] of [
     ["press control+enter", "ctrl+enter"],
     ["press Option + Arrow Right", "alt+right"],
-    ["Hey Opensky, press cmd+tab.", "primary+tab"],
+    ["Hey Open Sky Next, press cmd+tab.", "primary+tab"],
     ["press del", "delete"],
   ]) {
     const step = local(input);
@@ -222,7 +235,11 @@ test("press commands accept key aliases and stay strict about non-chords", () =>
     validate([step]);
     chord(step.text);
   }
-  for (const input of ["press enter then click", "press shift", "press f5"])
+  for (const input of [
+    "press enter then click",
+    "press shift",
+    process.platform === "win32" ? "press f25" : "press f5",
+  ])
     assert.equal(local(input), undefined, input);
 });
 test("spoken modifiers keep an exact shortcut local without widening the model contract", () => {
@@ -317,7 +334,7 @@ test("navigation, selection and formatting send chords supported by each platfor
     ["press the right arrow key", "right"],
     ["press primary+.", "primary+."],
     ["Please press primary+.", "primary+."],
-    ["Hey Opensky, could you press ctrl+.", "ctrl+."],
+    ["Hey Open Sky Next, could you press ctrl+.", "ctrl+."],
     ["press  .", "."],
     ["Please press enter.", "enter"],
   ]) {

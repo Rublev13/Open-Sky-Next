@@ -12,7 +12,9 @@ const user32 = {
           sent.push(Buffer.from(input));
           return count;
         }
-      : () => 1,
+      : signature.includes("MapVirtualKeyW")
+        ? (vk) => (vk === 37 ? 75 : 0)
+        : () => 1,
 };
 const koffi = require.resolve("koffi");
 require.cache[koffi] = {
@@ -22,6 +24,18 @@ require.cache[koffi] = {
   exports: { load: () => user32 },
 };
 const driver = require("../app/native");
+test("Windows gives Chromium both the virtual key and the arrow scan code", () => {
+  driver.press("left");
+  assert.deepEqual(
+    sent.splice(0).map((b) => b.readUInt16LE(10)),
+    [75, 75],
+  );
+  driver.press("f24");
+  assert.deepEqual(
+    sent.splice(0).map((b) => b.readUInt16LE(8)),
+    [135, 135],
+  );
+});
 const events = () =>
   sent
     .splice(0)

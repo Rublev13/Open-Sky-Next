@@ -85,6 +85,7 @@ class OpenAI extends WhisperGateway {
       stream: true,
       // Ask OpenAI not to keep the screenshots and replies.
       store: false,
+      include: ["reasoning.encrypted_content"],
       reasoning: { effort: "low" },
       parallel_tool_calls: false,
       instructions: messages.find(({ role }) => role === "system")?.content,

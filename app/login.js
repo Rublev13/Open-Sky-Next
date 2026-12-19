@@ -3,7 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const LOGIN_FLAG = "--login";
 const unavailable = "Start at login is available in the installed app.";
-const marker = "X-Opensky-Managed=true";
+const marker = "X-Open-Sky-Next-Managed=true";
 
 // Quote one Exec argument for a desktop entry. The freedesktop spec reserves
 // backslash, quotes, backticks and dollar signs inside quotes, and every
@@ -62,7 +62,7 @@ class Login {
       env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME)
         ? env.XDG_CONFIG_HOME
         : path.join(home, ".config");
-    this.file = path.join(config, "autostart", "opensky.desktop");
+    this.file = path.join(config, "autostart", "open-sky-next.desktop");
   }
   available() {
     if (this.platform === "linux") return true;
@@ -139,7 +139,7 @@ class Login {
       const entry = this.entry();
       if (enabled && entry?.foreign)
         throw Error(
-          "An autostart entry Opensky did not create is in the way. Move or remove " +
+          "An autostart entry Open Sky Next did not create is in the way. Move or remove " +
             this.file +
             " to use this setting.",
         );
@@ -150,7 +150,7 @@ class Login {
           [
             "[Desktop Entry]",
             "Type=Application",
-            "Name=Opensky",
+            "Name=Open Sky Next",
             "Comment=Control your desktop by voice or text",
             "Exec=" +
               entryValue(
@@ -174,8 +174,8 @@ class Login {
     if (this.enabled() !== enabled)
       throw Error(
         enabled
-          ? "Opensky could not enable start at login."
-          : "Opensky could not disable start at login.",
+          ? "Open Sky Next could not enable start at login."
+          : "Open Sky Next could not disable start at login.",
       );
   }
 }

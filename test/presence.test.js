@@ -91,7 +91,7 @@ function loadPresence(electron, platform) {
   )(
     (name) => (name === "electron" ? electron : load(name)),
     module,
-    { platform, execPath: "Opensky.exe" },
+    { platform, execPath: "Open Sky Next.exe" },
     path.dirname(file),
   );
   return module.exports.Presence;

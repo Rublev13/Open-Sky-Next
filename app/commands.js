@@ -19,13 +19,15 @@ const programs = {
   notepad: ["TextEdit", "notepad.exe"],
 };
 const appNames = [...Object.keys(programs), ...folders];
-if (process.platform === "win32") appNames.push(...windowsApps);
+if (process.platform === "win32")
+  appNames.push(...windowsApps.filter((name) => !appNames.includes(name)));
 // Names models often use for the same programs.
 const aliases = {
   safari: "browser",
   "web browser": "browser",
   "default browser": "browser",
   "google chrome": "chrome",
+  "mozilla firefox": "firefox",
   "microsoft edge": "edge",
   "microsoft word": "word",
   "microsoft excel": "excel",
@@ -52,6 +54,14 @@ function appName(text) {
 const chordPattern =
   "(?:(?:primary|ctrl|alt|shift|meta)\\s*\\+\\s*){0,4}(?:[a-z0-9,./=[\\]-]|space|enter|tab|escape|backspace|delete|home|end|left|right|up|down|pageup|pagedown)";
 const chordOnly = new RegExp("^" + chordPattern + "$", "i");
+const windowsFunction =
+  /^(?:(?:primary|ctrl|alt|shift|meta)\+){0,4}f(?:[1-9]|1\d|2[0-4])$/i;
+function validChord(chord, platform = process.platform) {
+  return (
+    chordOnly.test(chord) ||
+    (platform === "win32" && windowsFunction.test(chord))
+  );
+}
 // Models and people spell the same keys many ways. Map every alias onto a
 // canonical chord the drivers and chordPattern already accept.
 const aliasKeys = {
@@ -125,7 +135,7 @@ function normalizeShortcut(value) {
 // Workflows also accept these prefixes but their values are case-sensitive.
 function withoutCommandPrefix(input) {
   return input
-    .replace(/^(?:hey,?\s+)?open\s*sky,?\s+/i, "")
+    .replace(/^(?:hey,?\s+)?open\s*sky(?:\s+next)?,?\s+/i, "")
     .replace(/^(?:please,?\s+)?(?:can|could)\s+you\s+/i, "")
     .replace(/^please,?\s+/i, "");
 }
@@ -158,6 +168,23 @@ function local(input, language, platform = process.platform) {
     if (arrow) return { action: "press", text: arrows[arrow[1]] };
   }
   const text = spoken(input);
+  const ru =
+    (!language || language === "auto" || language === "ru") &&
+    /^открой (.+)$/.exec(text);
+  const pl =
+    (!language || language === "auto" || language === "pl") &&
+    /^otw[oó]rz (.+)$/.exec(text);
+  const target = (ru || pl)?.[1];
+  if (target) {
+    if (target === (ru ? "новую вкладку" : "nową kartę"))
+      return shortcut("new tab", platform);
+    if (target === "firefox" && platform === "win32")
+      return { action: "open", text: "firefox" };
+    if (["chrome", "google chrome", "хром"].includes(target))
+      return { action: "open", text: "chrome" };
+    if (target === (ru ? "блокнот" : "notatnik"))
+      return { action: "open", text: "notepad" };
+  }
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
     /^open (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(text);
@@ -198,7 +225,7 @@ function local(input, language, platform = process.platform) {
       }
       press = [...modifiers, normalizeShortcut(words.join(" "))].join("+");
     }
-    if (chordOnly.test(press)) return { action: "press", text: press };
+    if (validChord(press, platform)) return { action: "press", text: press };
   }
   if (text === "click") return { action: "click" };
   const record = /^record (\d+)(?: seconds?)?$/.exec(text);
@@ -312,7 +339,7 @@ const tool = {
               type: "string",
               enum: effects,
               description:
-                "What this step itself causes. pay: buys, books or orders. delete: removes anything. send: sends, posts, publishes or shares. move: moves or renames files. run: runs a command. agree: accepts terms, installs or grants access. Otherwise none. Opensky asks the person first.",
+                "What this step itself causes. pay: buys, books or orders. delete: removes anything. send: sends, posts, publishes or shares. move: moves or renames files. run: runs a command. agree: accepts terms, installs or grants access. Otherwise none. Open Sky Next asks the person first.",
             },
           },
         },
@@ -338,7 +365,7 @@ function validate(steps) {
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);
-      if (!chordOnly.test(s.text)) throw Error("Unsupported shortcut");
+      if (!validChord(s.text)) throw Error("Unsupported shortcut");
     }
     if (a === "scroll" && (!Number.isInteger(s.dy) || Math.abs(s.dy) > 3000))
       throw Error("Invalid scroll amount");

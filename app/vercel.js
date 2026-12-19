@@ -50,6 +50,13 @@ class Vercel extends WhisperGateway {
   static endpoint = base + "/chat/completions";
 }
 
+class Anthropic extends WhisperGateway {
+  static label = "Anthropic";
+  static endpoint = "https://api.anthropic.com/v1/chat/completions";
+  options() {
+    return { max_tokens: 2048 };
+  }
+}
 class CustomGateway extends WhisperGateway {
   static label = "Custom gateway";
 
@@ -60,4 +67,10 @@ class CustomGateway extends WhisperGateway {
   }
 }
 
-module.exports = { Vercel, CustomGateway, WhisperGateway, gatewayModels };
+module.exports = {
+  Vercel,
+  CustomGateway,
+  WhisperGateway,
+  gatewayModels,
+  Anthropic,
+};
