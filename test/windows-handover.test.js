@@ -710,6 +710,54 @@ for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
   );
 }
 
+test("a second Codex tool request after one permitted click ends just the voice turn", async (t) => {
+  const desk = desktop(t);
+  const client = await desk.api.startSpeech("chatgpt");
+  await client.ensureConnection();
+  const actions = [];
+  const requests = [];
+  client.server.request = async (method) => {
+    requests.push(method);
+    if (method === "turn/start") return { turn: { id: "one" } };
+  };
+  const answers = [];
+  client.server.send = (reply) => answers.push(reply);
+  client.frame = async () => (actions.length ? "changed" : "original");
+  client.observe = async () => "";
+  client.act = async (steps) => actions.push(...steps);
+  await say(desk, "Нажми на синюю кнопку один раз.", 45);
+  const click = { action: "click", x: 640, y: 641 };
+  const send = async (id) => {
+    client.server.onEvent({
+      id,
+      method: "item/tool/call",
+      params: {
+        threadId: "test",
+        turnId: "one",
+        tool: "desktop",
+        arguments: { steps: [click] },
+      },
+    });
+    await tick();
+  };
+  await send(1);
+  assert.equal(answers[0].result.success, true);
+  await send(2);
+  assert.deepEqual(requests, ["turn/start", "turn/interrupt"]);
+  assert.deepEqual(ends(desk), ["note"]);
+  assert.match(desk.ended[0].text, /одно нажатие.*Слушаю/i);
+  assert.ok(!desk.ended[0].right);
+  assert.ok(!client.closed);
+  assert.equal(desk.api.voice, true);
+  await send(3); // A late event for the cancelled turn must never replay it.
+  assert.equal(answers.at(-1).result.success, false);
+  await say(desk, "Открой Google Chrome.", 45);
+  assert.deepEqual(ends(desk), ["note", "done"]);
+  assert.deepEqual(desk.opened, ["chrome"]);
+  assert.deepEqual(actions, [click]);
+  desk.api.stop();
+});
+
 test("the exact Polish request opens the fixed YouTube homepage without model-provided URLs", async (t) => {
   const desk = desktop(t);
   await desk.api.run("Otwórz YouTube.");

@@ -1,20 +1,16 @@
-# Contributing to Opensky
+# Contributing to Open Sky Next
 
-If a click lands a few pixels off on your display or Opensky cuts you off mid-sentence, I’d like to hear about it. A [bug report](https://github.com/saadkamal/opensky/issues/new?template=bug.yml) with a command I can try is a good place to start.
+[Русская документация](README.md) · [English guide](README.en.md) · [Contributors](CONTRIBUTORS.md)
 
-## What helps most right now
+Open Sky Next is an independent fork of [OpenSky](https://github.com/saadkamal/opensky). Open reports and pull requests in **Rublev13/Open-Sky-Next** for behavior observed in this fork. English and Russian are both welcome.
 
-Thank you for wanting to help. Until 31 December 2026 we’re focusing on fixing bugs, so that anyone can install Opensky and start using it. [My announcement](ANNOUNCEMENT.md) explains why.
+## What helps most
 
-- **Found a bug?** [Open an issue](https://github.com/saadkamal/opensky/issues/new?template=bug.yml) with your system, your version and what you did just before it happened. If you know the cause or the fix, explain that too.
-- **Want a new feature?** [Open an issue](https://github.com/saadkamal/opensky/issues/new?template=proposal.yml) and tell me what you’re trying to do and why it’s hard today. I’ll build new features myself for now, so that everything fits together.
-- **Want to send a bug fix as a PR?** Open or find the issue first and link it. I may write the fix myself based on your idea, and I’ll credit you when I do.
-
-## Find work and coordinate
-
-Check the [roadmap](ROADMAP.md), [issues](https://github.com/saadkamal/opensky/issues) and [open PRs](https://github.com/saadkamal/opensky/pulls) first. A reproduction, test or review on a second desktop is a contribution. If work is underway, offer a specific test on that thread. Small documentation and translation corrections can go straight to a PR.
-
-Use [private reporting](SECURITY.md) for vulnerabilities. If a coding assistant helps, have it read [AGENTS.md](AGENTS.md). Review every line yourself and be ready to explain the change. The same safety and testing requirements apply to all contributions.
+- **Report a problem.** Pick the appropriate [issue form](https://github.com/Rublev13/Open-Sky-Next/issues/new/choose). Include the version and download format, OS and architecture, display resolutions, scaling, screen layout, provider and model. Explain what you expected and what actually happened. For a speech problem include a harmless sample phrase, the language, the text shown by the microphone test and whether the same typed command works.
+- **Keep reports private when necessary.** Use synthetic examples. Leave private screenshots, files, account data, keys, audio and raw logs out of public issues. Follow [SECURITY.md](SECURITY.md) for sensitive reports.
+- **Help reproduce a bug.** Check [open issues](https://github.com/Rublev13/Open-Sky-Next/issues), [pull requests](https://github.com/Rublev13/Open-Sky-Next/pulls), the [test protocol](docs/verification.md) and [upstream report coverage](docs/next-issues.md). A reproducible case on a new monitor layout, OS or device is useful even without a patch.
+- **Suggest a command.** Include a few natural phrases, the desktop and application they apply to, and the correct outcome when multiple windows are available. Explain when the command must decline or ask for approval.
+- **Contribute a fix.** Link related issues, describe the observed cause, add a regression test and list the environments actually verified. For visible changes, follow the [design guide](DESIGN.md).
 
 ## Run a local copy
 
@@ -23,8 +19,10 @@ Fork the repository, clone your fork and run these commands with Node.js 24 and 
 ```sh
 node scripts/check-lockfile.js
 npm ci --ignore-scripts
+node node_modules/electron/install.js
 npm run check
 npm run smoke
+npm run smoke:reduced
 npm start
 ```
 
@@ -40,6 +38,8 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 
 | Area | Start here |
 | --- | --- |
+| Personal phrases and the command catalog | [command-catalog.js](app/command-catalog.js) and [command-reference.js](scripts/command-reference.js) |
+| Verified window operations on Windows | [window-command.js](app/window-command.js) and [windows-state.js](app/windows-state.js) |
 | Command recognition, tool contract and batch validation | [commands.js](app/commands.js) |
 | Window lifecycle, interruption and action execution | [main.js](app/main.js) |
 | Desktop drivers | [native.js](app/native.js) and [linux.js](app/linux.js) |
@@ -52,7 +52,7 @@ New here? Start with the [product guide](PRODUCT.md). It explains every feature,
 | How anything looks, reads or behaves | [DESIGN.md](DESIGN.md), then the [pictures](design/SCREENS.md) and [components](design/COMPONENTS.md) |
 | Icons and banner | Edit the icon’s SVG or the [website](docs/index.html), then run `npm run assets` |
 
-## Change how Opensky looks
+## Change how Open Sky Next looks
 
 Read [DESIGN.md](DESIGN.md) first. It applies to every window, menu, message and label, including ones written by a coding agent.
 
@@ -75,7 +75,7 @@ If you’re changing a rule or a token, send that on its own and say what it fix
 
 ## Update the screenshots and artwork
 
-Run `npm run screenshots` in a graphical session to capture the README gallery. It uses sample data and captures only Opensky’s own windows. Run `npm run demo-previews` to rebuild both README play buttons from the clean video posters. Set the durations in [the preview script](scripts/demo-previews.js) when replacing a demo. Run `node scripts/shopping-gif.js` with FFmpeg and Arial installed to rebuild the README animation from the published shopping video. Run `npm run assets` in a graphical session after changing the icon or the website’s opening view. It redraws the app icons, the README banner and the [social card](docs/social.png). On your fork, upload the card under **Settings → General → Social preview**.
+The Open Sky Next catalog screenshots come from the Electron smoke test with `SKY_TEST_IMAGES` set to an output directory. Review the files for private data. Run `npm run screenshots` in a graphical session to capture the inherited gallery. It uses sample data and captures only Open Sky Next’s own windows. Run `npm run demo-previews` to rebuild both README play buttons from the clean video posters. Set the durations in [the preview script](scripts/demo-previews.js) when replacing a demo. Run `node scripts/shopping-gif.js` with FFmpeg and Arial installed to rebuild the README animation from the published shopping video. Run `npm run assets` in a graphical session after changing the icon or the website’s opening view. It redraws the app icons, the README banner and the [social card](docs/social.png). On your fork, upload the card under **Settings → General → Social preview**.
 
 ## Update the engineering post
 
@@ -83,24 +83,25 @@ Edit the [article](docs/inside-opensky/README.md) and run `npm run post` to rebu
 
 ## Package a build
 
-The macOS and Windows packages include a speech server built from pinned [whisper.cpp](https://github.com/ggml-org/whisper.cpp) source and a 60 MB multilingual model. They also include the server from pinned [llama.cpp](https://github.com/ggml-org/llama.cpp) source, about 20 MB, for people who keep their AI on the computer. That model isn’t in the package. Opensky downloads it when someone chooses it. `npm run pack` and `npm run dist` prepare all of this. You’ll need Git, CMake and a C++ toolchain (Xcode Command Line Tools, or Visual Studio Build Tools with the C++ workload). The result is cached in `vendor/`. `npm run pack` uses its own app ID, so macOS keeps its permissions apart from the Opensky you installed. Only sign `npm run dist` builds with the release identity. To change the version, edit the commit in [scripts/whisper.js](scripts/whisper.js) or [scripts/llama.js](scripts/llama.js). [packaging/servers](packaging/servers) holds the small addition that stops a server when Opensky ends.
+Use Node.js 24 and a native machine for the target architecture. The Mac and Windows builds use Git, CMake and a C++ toolchain. Install Xcode Command Line Tools on macOS, or Visual Studio Build Tools with the C++ workload on Windows. The source revisions are pinned in [whisper.js](scripts/whisper.js), [llama.js](scripts/llama.js) and [gigaam.js](scripts/gigaam.js). Windows x64 includes the GigaAM speech engine and model. Windows and macOS include Whisper and the llama server. Qwen weights download only when the user chooses the on-device connection. Linux users connect to separate model servers.
 
-Build Windows packages on Windows. The script links the Visual C++ runtime into the server, because a clean PC doesn’t have it, and adds a second copy for processors without AVX. Run `npm run test:whisper -- <path to resources/whisper>` on the unpacked app to transcribe a public recording, restart a stopped server and check that a force quit leaves nothing running. `npm run test:llama -- <path to resources/llama>` starts the other server. Add `--model <folder>` with the two files named in [on-device.js](app/on-device.js) to test an answer too.
+Run `npm run audit:deps` and the tests above. `npm run pack -- --publish never` prepares a development build. To build manual packages run one of these commands on its matching host.
 
-Run `npm run dist -- --publish never` on the OS and architecture you’re targeting. For Linux x64, you can use `npm run dist:linux`. Building on the target OS lets npm install the correct optional Koffi binary.
+| Command | Artifacts |
+| --- | --- |
+| `npm run dist:installers -- win-x64` | Per-user NSIS Setup and ZIP |
+| `npm run dist:installers -- mac-arm64` | Apple Silicon DMG |
+| `npm run dist:installers -- mac-x64` | Intel DMG |
+| `npm run dist:installers -- linux-x64` | DEB, AppImage and tar.gz |
 
-Each build compares the packaged app and assets with the files in the build directory, including the unpacked GNOME helper and Linux resources. It also checks for unexpected top-level files, common credential filenames and missing native binaries. Build from a clean checkout. A byte match can catch a packaging mistake, but the source and dependencies still need review.
+Use a graphical session for the Electron tests. Linux verification needs `xvfb-run`, `xauth` and `dpkg-deb`. The [installer script](scripts/installer.js) selects the current host, builds without publishing, checks the packaged source, metadata and local MCP exchange and writes verified artifacts with SHA-256 files to `dist/verified`. Use a fresh directory per build and check the version before collecting files. The [manual Actions workflow](.github/workflows/desktop-installers.yml) performs installation and removal on disposable Windows and Ubuntu runners.
 
-For release checks, use `npm run verify:mac -- path/to/Opensky.zip` on a Mac. For Windows x64 releases, configure the signing identity and run `npm run dist -- --publish never --config.win.forceCodeSigning=true`. Build Setup and the ZIP together. Keep the Microsoft signature on `d3dcompiler_47.dll`. Review the DLL list in `build.win.signExts` on Electron updates.
+Release 0.9.7 has no Windows publisher signature or Apple notarization. Its macOS application has a local ad hoc signature. These manual builds do not use signing credentials. The earlier signing scripts are for signed distributions and should not be used to claim a trusted signature for this release. The [download workflow](.github/workflows/verify-downloads.yml) compares each public package and checksum with the manifest committed to the release tag.
 
-Before publishing, run `./scripts/verify-windows.ps1 -Path <path>` in PowerShell on Setup, the extracted ZIP directory and the installed directory. Test startup from both packages as a standard user on a clean Windows 11 machine with [Smart App Control enabled](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/test-your-app-with-smart-app-control). Check that setup opens and that Windows records no Code Integrity blocks. Generate checksums and update metadata from the final signed files.
+The manual **Build desktop installers** workflow also offers an **adapters** option. It checks the pinned Codex client and host on disposable Windows and macOS runners with a blank profile. Its Linux job uses a private Xvfb display and a temporary text field to verify held modifiers. The checks do not require a paid account.
 
-The [release workflow](.github/workflows/verify-downloads.yml) verifies the published checksums. It checks the Mac signatures and notarization tickets. On Windows, it checks signatures and timestamps, compares the installed files with the ZIP, starts both copies, verifies that each loads its own native module and uninstalls the app. Windows Server cannot confirm Windows 11 Smart App Control enforcement. When PowerShell reports a catalog signature for the Microsoft DLL, the verifier uses SignTool from the Windows SDK to check the embedded signature. Linux runs the extracted AppImage and tar.gz on separate virtual X11 displays.
+## Updating the command reference
 
-For a pre-release check, run the workflow manually with the release tag, numeric draft ID and either **windows** or **linux**. Only do this for files ready to share. The staging job makes those two files available to repository readers as an Actions artifact for one day. Only that job gets the access GitHub requires to read drafts. It runs no code from the packages or checkout. The launch tests run separately with read-only permissions. Forks should set their publisher in [the verifier](scripts/verify-windows.ps1).
-
-To publish updates, attach the final packages and the matching platform metadata (`latest-mac.yml`, `latest-linux.yml` or `latest.yml`) to the same stable `vX.Y.Z` release. Check filenames, sizes and SHA-512 digests against the final files after signing, notarization and stapling. Update the download links in the main and translated READMEs together.
-
-Keep signing credentials out of the repository. For a fork, change the app ID, branding, publisher and update destinations in [package.json](package.json) and [app/updates.js](app/updates.js) before distributing builds.
+Add actions to the catalog with platform and foreground constraints. Update the parser and conflict tests. Run `node scripts/command-reference.js` to regenerate [the list](docs/command-reference.md). Keep personalized phrases out of source control. The local name of a command must never become executable code.
 
 Contributions are accepted under the [MIT license](LICENSE).

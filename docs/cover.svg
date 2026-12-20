@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="232" viewBox="0 0 1080 232" role="img" aria-labelledby="name">
+  <title id="name">Open Sky Next · Windows · macOS · Linux</title>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".6">
+      <stop stop-color="#101e3d"/><stop offset="1" stop-color="#112c58"/>
+    </linearGradient>
+    <linearGradient id="sky" x2=".8" y2="1">
+      <stop stop-color="#66d7ff"/><stop offset=".55" stop-color="#268bff"/><stop offset="1" stop-color="#3844df"/>
+    </linearGradient>
+    <linearGradient id="wave" x2="1" y2=".15">
+      <stop stop-color="#4f97f6"/><stop offset=".49" stop-color="#a1f4ff"/><stop offset="1" stop-color="#4093ff"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#259cff" stop-opacity=".25"/><stop offset="1" stop-color="#259cff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1080" height="232" rx="26"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1080" height="232" fill="url(#night)"/>
+    <ellipse cx="846" cy="116" rx="286" ry="180" fill="url(#glow)"/>
+    <g fill="none" stroke="#52bcff" stroke-opacity=".13">
+      <circle cx="850" cy="116" r="95"/>
+      <circle cx="850" cy="116" r="132"/>
+      <circle cx="850" cy="116" r="172"/>
+      <circle cx="850" cy="116" r="216"/>
+    </g>
+    <path d="M624 116h454" stroke="#4aa5ff" stroke-opacity=".35"/>
+    <path d="M660 114v4 M670 111v10 M680 113v6 M690 109v14 M700 111v10 M710 105v22 M720 101v30 M730 108v16 M740 109v14 M750 104v24 M760 92v48 M770 100v32 M780 86v60 M790 69v94 M800 79v74 M810 94v44 M820 84v64 M830 61v110 M840 38v156 M850 54v124 M860 71v90 M870 80v72 M880 62v108 M890 87v58 M900 96v40 M910 76v80 M920 64v104 M930 84v64 M940 99v34 M950 102v28 M960 93v46 M970 105v22 M980 101v30 M990 106v20 M1000 111v10 M1010 108v16 M1020 112v8 M1030 110v12 M1040 113v6"
+          stroke="url(#wave)" stroke-width="5.5" stroke-linecap="round"/>
+    <g transform="translate(52 52)">
+      <rect width="128" height="128" rx="32" fill="url(#sky)"/>
+      <path fill="#fff" d="M18 87 65 29q4-5 7 1l37 57-38-24z"/>
+      <path fill="#b8ebff" d="m38 95 33-24 23 17-24-6z"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="211" y="118" fill="#fff" font-weight="700" font-size="59" letter-spacing="-2" textLength="390" lengthAdjust="spacingAndGlyphs">Open Sky Next</text>
+      <text x="215" y="160" fill="#beddfd" font-size="24" letter-spacing="1.25">Windows  ·  macOS  ·  Linux</text>
+    </g>
+  </g>
+</svg>

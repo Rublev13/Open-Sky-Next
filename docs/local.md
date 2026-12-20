@@ -95,7 +95,7 @@ Whisper can start on a short command during the pause at the end. If you keep ta
 
 **This can’t be chosen in the new setup.** If you connected MiniCPM Live in an earlier version, it keeps working and these steps still apply. If you’d like it back in setup, [describe your use case](https://github.com/Rublev13/Open-Sky-Next/issues/new).
 
-MiniCPM-o 4.5 takes both microphone audio and images. It works on its own, without Whisper, Ollama or a second language model. MiniCPM Live answers in text. Its replies can’t click or type. You can still type [built-in commands](../README.md#local-commands) yourself.
+MiniCPM-o 4.5 takes both microphone audio and images. It works on its own, without Whisper, Ollama or a second language model. MiniCPM Live answers in text. Its replies can’t click or type. You can still type [built-in commands](command-reference.md) yourself.
 
 From the Studio checkout above, run these commands.
 

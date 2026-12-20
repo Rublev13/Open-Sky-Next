@@ -1,18 +1,19 @@
 name: 🍎 Bug on a Mac
-description: Something doesn’t work on a Mac, including installing or opening Opensky.
+description: Something doesn’t work on a Mac, including installing or opening Open Sky Next.
 title: "[BUG - MACOS] "
 body:
   - type: markdown
     attributes:
       value: |
         If someone already reported this, add your result to their issue.
+        For voice commands, include a harmless phrase and whether the same typed command works.
         Use sample data. Leave out private prompts, personal paths, logs, screenshots, recordings and keys.
-        [Report security issues privately](https://github.com/saadkamal/opensky/security/advisories/new).
+        [Read our security reporting guide](https://github.com/Rublev13/Open-Sky-Next/blob/main/SECURITY.md).
   - type: input
     id: environment
     attributes:
       label: Which build and desktop did you try?
-      description: Include the download version and package or the source commit, OS, architecture, desktop session and display scale if known.
+      description: Include the download version and package or the source commit, OS, architecture, desktop session and each display’s resolution, position and scale if known.
       placeholder: macOS 27, Apple silicon, one display, DMG or ZIP, version …
     validations:
       required: true
@@ -22,7 +23,12 @@ body:
       label: Which connection were you using?
       options:
         - Before setup or during installation
-        - Built-in command
+        - Built-in command or personal phrase
+        - Local speech recognition (Whisper)
+        - On-device Qwen3-VL
+        - LM Studio
+        - Claude Code or Gemini CLI via MCP
+        - Anthropic API
         - ChatGPT subscription · Codex
         - Gemini Live · Google AI Studio
         - Gemini Live · OpenRouter
@@ -40,9 +46,9 @@ body:
     id: priority
     attributes:
       label: "Priority: how important is this to you?"
-      description: Your own view, from 10 to 100. There’s no wrong answer. It helps me decide what to look at first.
+      description: Your own view, from 10 to 100. There’s no wrong answer. It helps us decide what to look at first.
       options:
-        - 100 · I can’t use Opensky at all
+        - 100 · I can’t use Open Sky Next at all
         - 90 · It did something it shouldn’t have
         - 80 · Something I need every day doesn’t work
         - 70 · It fails most of the time
