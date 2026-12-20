@@ -2,14 +2,51 @@ name: Build desktop installers
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Check native clients without building packages, or build the release artifacts
+        type: choice
+        default: installers
+        options: [installers, adapters]
 
 permissions:
   contents: read
 
 # Manual builds produce reviewable artifacts. Only the maintainer publishes them.
 jobs:
+  adapters:
+    if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main' && inputs.target == 'adapters'
+    name: Native check · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, macos-15, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/check-lockfile.js
+      - run: npm ci --ignore-scripts
+      - name: Fetch and start the pinned native Codex connector without signing in
+        if: runner.os != 'Linux'
+        run: node scripts/check-connector.js
+      - name: Exercise X11 keyboard modifiers on a private display
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y --no-install-recommends xdotool
+          xvfb-run -a node scripts/start.js scripts/check-x11.js
+
   installers:
-    if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main' && inputs.target != 'adapters'
     name: Installer · ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 55
