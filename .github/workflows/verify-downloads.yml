@@ -22,36 +22,39 @@ permissions:
   contents: read
 
 jobs:
-  # This specific manual release has no Windows publisher certificate or
+  # These manual releases have no Windows publisher certificate or
   # notarized Mac ZIP. Keep signed release validation for all other tags.
   next-downloads:
-    name: Open Sky Next 0.9.7 · seven public downloads
+    name: Open Sky Next · seven public downloads
     if: >-
-      github.repository == 'Rublev13/Open-Sky-Next' && (inputs.tag || github.event.release.tag_name) == 'v0.9.7' &&
+      github.repository == 'Rublev13/Open-Sky-Next' && contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name) &&
       (github.event_name == 'release' || inputs.draft_id == '')
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: refs/tags/v0.9.7
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
           persist-credentials: false
-          sparse-checkout: docs/checksums/v0.9.7.txt
+          sparse-checkout: docs/checksums/${{ inputs.tag || github.event.release.tag_name }}.txt
           sparse-checkout-cone-mode: false
       - name: Compare release and individual checksums with the tagged manifest
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$TAG" == v0.9.7 || "$TAG" == v0.9.8 ]]
           cd "$RUNNER_TEMP"
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v0.9.7"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           fetch_asset() {
             curl -fsSL --proto '=https' --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 "$base/$1" -o "$1"
           }
           fetch_asset SHA256SUMS
-          cmp "$GITHUB_WORKSPACE/docs/checksums/v0.9.7.txt" SHA256SUMS
+          cmp "$GITHUB_WORKSPACE/docs/checksums/$TAG.txt" SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 7
           for suffix in win-x64-Setup.exe win-x64.zip linux-x64.AppImage linux-x64.tar.gz linux-amd64.deb mac-arm64.dmg mac-x64.dmg; do
-            name="Open-Sky-Next-0.9.7-$suffix"
+            name="Open-Sky-Next-${TAG#v}-$suffix"
             fetch_asset "$name"
             fetch_asset "$name.sha256"
             sha256sum "$name" > current.sha256
@@ -59,13 +62,13 @@ jobs:
             grep -Fx -f current.sha256 SHA256SUMS
           done
           sha256sum --strict --check SHA256SUMS
-          unzip -tq Open-Sky-Next-0.9.7-win-x64.zip
-          dpkg-deb --info Open-Sky-Next-0.9.7-linux-amd64.deb
-          tar -tzf Open-Sky-Next-0.9.7-linux-x64.tar.gz > /dev/null
+          unzip -tq Open-Sky-Next-${TAG#v}-win-x64.zip
+          dpkg-deb --info Open-Sky-Next-${TAG#v}-linux-amd64.deb
+          tar -tzf Open-Sky-Next-${TAG#v}-linux-x64.tar.gz > /dev/null
 
   mac:
     if: >-
-      (github.repository != 'Rublev13/Open-Sky-Next' || (inputs.tag || github.event.release.tag_name) != 'v0.9.7') &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
       ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'mac') && inputs.draft_id == '') || contains(join(github.event.release.assets.*.name, ','), '-mac-arm64.'))
     runs-on: macos-latest
     timeout-minutes: 10
@@ -95,7 +98,7 @@ jobs:
   # job that never checks out code, unpacks files or runs the downloaded app.
   staged:
     if: >-
-      (github.repository != 'Rublev13/Open-Sky-Next' || (inputs.tag || github.event.release.tag_name) != 'v0.9.7') &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
       github.event_name == 'workflow_dispatch' && inputs.draft_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -141,7 +144,7 @@ jobs:
     needs: staged
     if: >-
       !cancelled() &&
-      (github.repository != 'Rublev13/Open-Sky-Next' || (inputs.tag || github.event.release.tag_name) != 'v0.9.7') &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
       ((inputs.platform == 'windows' && inputs.draft_id != '' && needs.staged.result == 'success') ||
        (inputs.draft_id == '' && ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows')) ||
        contains(join(github.event.release.assets.*.name, ','), '-win-x64-Setup.exe'))))
@@ -219,7 +222,7 @@ jobs:
     needs: staged
     if: >-
       !cancelled() &&
-      (github.repository != 'Rublev13/Open-Sky-Next' || (inputs.tag || github.event.release.tag_name) != 'v0.9.7') &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
       ((inputs.platform == 'linux' && inputs.draft_id != '' && needs.staged.result == 'success') ||
        (inputs.draft_id == '' && ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'linux')) ||
        contains(join(github.event.release.assets.*.name, ','), '-linux-x64.AppImage'))))
