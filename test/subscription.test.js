@@ -243,6 +243,115 @@ test("ChatGPT cannot turn an explicit single click into another action while ver
   );
   bot.close();
 });
+test("after a single click a verification move is refused without input, a new frame or a paused turn", async () => {
+  for (const changed of [true, false]) {
+    const blue = screenshot("blue");
+    const frames = [blue, changed ? screenshot("red") : blue];
+    const { bot, events } = client(Mock, {
+      frame: async () => {
+        assert.ok(frames.length);
+        return frames.shift();
+      },
+    });
+    const click = { action: "click", x: 724, y: 347, effect: "none" };
+    await bot.ask(
+      "Один раз нажми в центр кнопки. Когда она изменится, ответь Готово.",
+    );
+    await bot.receive(desktopCall(1, click));
+    assert.match(
+      bot.server.messages.at(-1).result.contentItems[0].text,
+      /single click.*text/i,
+    );
+    await bot.receive(desktopCall(2, { action: "move", x: 600, y: 500 }));
+    const reply = bot.server.messages.at(-1);
+    assert.equal(reply.id, 2);
+    assert.equal(reply.result.success, false);
+    assert.equal(reply.result.contentItems.length, changed ? 2 : 1);
+    if (changed)
+      assert.deepEqual(reply.result.contentItems[1], {
+        type: "inputImage",
+        imageUrl: screenshot("red"),
+      });
+    assert.ok(!JSON.stringify(bot.current).includes("data:image/"));
+    assert.match(reply.result.contentItems[0].text, /not moved.*text/i);
+    assert.equal(frames.length, 0);
+    await bot.receive({
+      method: "item/completed",
+      params: {
+        threadId: "test",
+        turnId: "turn",
+        item: { type: "agentMessage", text: "Готово" },
+      },
+    });
+    await bot.receive({
+      method: "turn/completed",
+      params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+    });
+    assert.deepEqual(events[0], [click]);
+    assert.equal(events.length, 2);
+    if (changed) assert.equal(events[1], "Готово");
+    else assert.match(events[1], /couldn.t confirm/i);
+    assert.ok(!bot.closed);
+    bot.close();
+  }
+});
+test("a model insisting on moving after one click cannot loop, handle later calls or claim success", async () => {
+  const frames = [screenshot("blue"), screenshot("red")];
+  const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+  const click = { action: "click", x: 200, y: 500 };
+  const move = { action: "move", x: 600, y: 500, effect: "none" };
+  await bot.ask("Click the center of the button once.");
+  await bot.receive(desktopCall(1, click));
+  await bot.receive(desktopCall(2, move));
+  await bot.receive(desktopCall(3, move));
+  assert.equal(bot.current, null);
+  assert.equal(bot.server.messages.at(-1).method, "turn/interrupt");
+  await bot.receive(desktopCall(4, click));
+  assert.equal(bot.server.messages.at(-1).result.success, false);
+  assert.deepEqual(events[0], [click]);
+  assert.equal(events.length, 2);
+  assert.match(events[1], /clicked once.*check/i);
+  assert.doesNotMatch(events[1], /Done|Paused/i);
+  assert.ok(!bot.closed);
+  bot.close();
+});
+test("a stopped single click never supplies its screen to a late movement request", async () => {
+  const frames = [screenshot("blue"), screenshot("red")];
+  const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+  const click = { action: "click", x: 720, y: 350 };
+  await bot.ask("Click the center of the button once.");
+  await bot.receive(desktopCall(1, click));
+  bot.interrupt();
+  await bot.receive(desktopCall(2, { action: "move", x: 500, y: 500 }));
+  assert.equal(bot.current, null);
+  assert.deepEqual(bot.server.messages.at(-1), {
+    id: 2,
+    result: { success: false, contentItems: [] },
+  });
+  assert.deepEqual(events, [[click]]);
+  bot.close();
+});
+test("a move cannot bypass a single click restriction before input, with an effect, or in a batch", async () => {
+  const click = { action: "click", x: 200, y: 500 };
+  const move = { action: "move", x: 600, y: 500 };
+  for (const later of [
+    null,
+    [{ ...move, effect: "send" }],
+    [move, click],
+    [move, { action: "type", text: "hello" }],
+  ]) {
+    const frames = [screenshot("blue"), screenshot("red")];
+    const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+    await bot.ask("Click the center of the button once.");
+    if (later) await bot.receive(desktopCall(1, click));
+    await assert.rejects(
+      bot.receive(desktopCall(2, ...(later || [move]))),
+      /only one click/,
+    );
+    assert.deepEqual(events, later ? [[click]] : []);
+    bot.close();
+  }
+});
 test("ChatGPT shows a changed screen again on the first unchanged wait only", async () => {
   const blue = screenshot("blue");
   const red = screenshot("red");

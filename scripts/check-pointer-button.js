@@ -1,5 +1,6 @@
 // An opt-in UI Automation probe. A non-activating WPF fixture reports a
-// button but has no InvokePattern. Never send keyboard or mouse events.
+// button but has no InvokePattern. The default probe sends no input.
+// A disposable GitHub runner can opt into a single real click.
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { createInterface } = require("node:readline");
@@ -46,7 +47,7 @@ $window.WindowStartupLocation = 'CenterScreen'
 $window.WindowStyle = 'None'
 $window.ResizeMode = 'NoResize'
 $window.ShowInTaskbar = $false
-$window.ShowActivated = $false
+$window.ShowActivated = $env:FIXTURE_CLICK -eq '1'
 $window.Topmost = $true
 $button = [PointerButton]::new()
 $button.Background = [Windows.Media.Brushes]::MidnightBlue
@@ -59,6 +60,12 @@ $caption.VerticalAlignment = 'Center'
 $caption.IsHitTestVisible = $false
 $caption.Foreground = [Windows.Media.Brushes]::White
 $button.Child = $caption
+if ($window.ShowActivated) {
+  $button.Add_MouseLeftButtonUp({
+    $button.Background = [Windows.Media.Brushes]::Green
+    [Console]::WriteLine('clicked')
+  })
+}
 $window.Content = $button
 $window.Add_ContentRendered({
   $pt = $button.PointToScreen([Windows.Point]::new(146,45))
@@ -73,8 +80,119 @@ $window.Show()
 [Windows.Threading.Dispatcher]::Run()
 `;
 
+async function exercisePointer(proc, lines, name, at) {
+  const { Guard } = require("../app/controls/guard");
+  const { platformAccess } = require("../app/controls/platform");
+  const { setTimeout: wait } = require("node:timers/promises");
+  const ffi = require("koffi"),
+    u = ffi.load("user32.dll");
+  const front = u.func("void *GetForegroundWindow()");
+  const from = u.func("WindowFromPoint", "void *", [
+    ffi.struct({ x: "int", y: "int" }),
+  ]);
+  const owner = u.func(
+    "uint32_t GetWindowThreadProcessId(void *, _Out_ uint32_t *)",
+  );
+  const dc = u.func("void *GetDC(void *)");
+  const release = u.func("int ReleaseDC(void *, void *)");
+  const pixel = ffi
+    .load("gdi32.dll")
+    .func("uint32_t GetPixel(void *, int, int)");
+  const metric = u.func("int GetSystemMetrics(int)");
+  const driver = require("../app/native");
+  const window = from(at);
+  const events = [];
+  lines.on("line", (line) => events.push(line));
+  const check = () => {
+    const pid = [0];
+    assert.ok(
+      proc.exitCode === null &&
+        window &&
+        owner(window, pid) &&
+        pid[0] === proc.pid,
+    );
+    assert.equal(front(), window);
+    assert.equal(from(at), window);
+    assert.equal(events.length, 0);
+    assert.ok(!driver.pressing());
+  };
+  // Sample only the background of this exact fixture, outside the label.
+  const read = () => {
+    check();
+    const hdc = dc(null);
+    assert.ok(hdc);
+    try {
+      return [-75, 0, 75]
+        .map((dx) => {
+          const x = at.x + dx,
+            y = at.y - 27;
+          assert.equal(from({ x, y }), window);
+          const value = pixel(hdc, x, y);
+          assert.notEqual(value, 0xffffffff);
+          return value;
+        })
+        .join(",");
+    } finally {
+      release(null, hdc);
+    }
+  };
+  const access = platformAccess();
+  const guard = new Guard({
+    access,
+    bounds: () => ({ x: 0, y: 0, width: metric(0), height: metric(1) }),
+    read,
+    approve: ({ item }) => item?.name === name && "click",
+    patchMatches: (a, b) => a === b,
+  });
+  try {
+    check();
+    access.warm();
+    await guard.observe(read(), true);
+    const item = (await guard.observation.map).find(
+      (i) => i.name === name && i.role === "button",
+    );
+    assert.ok(item, "Expected our one foreground button");
+    const { x, y, width, height } = item.target.control;
+    assert.ok(
+      Math.abs(at.x - x - width / 2) <= 2 &&
+        Math.abs(at.y - y - height / 2) <= 2,
+    );
+    const step = { action: "click", x: item.x, y: item.y, effect: "none" };
+    const before = await guard.before(step, check);
+    assert.equal(before.unanswered, true);
+    assert.equal(before.target.control.name, name);
+    await guard.recheck(before, step);
+    check();
+    driver.move(at);
+    await wait(20);
+    check();
+    driver.click(at, "left", 1);
+    for (let i = 0; i < 60 && !events.length; i++) await wait(25);
+    await wait(250);
+    assert.deepEqual(events, ["clicked"]);
+    console.log(
+      "The foreground WPF button without InvokePattern received exactly one guarded pointer click.",
+    );
+  } finally {
+    guard.reset();
+  }
+}
+
 async function main() {
   if (process.platform !== "win32") throw Error("Run on Windows.");
+  const click = process.argv.includes("--hosted-click");
+  if (
+    click &&
+    !(
+      process.env.GITHUB_ACTIONS === "true" &&
+      process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+      process.env.GITHUB_REPOSITORY === "Rublev13/Open-Sky-Next" &&
+      process.env.GITHUB_EVENT_NAME === "workflow_dispatch"
+    )
+  )
+    throw Error(
+      "Pointer mode is restricted to a manually requested GitHub-hosted desktop.",
+    );
   const name = "Test " + randomBytes(6).toString("hex").replace(/\d/g, "x");
   const file = join(
     process.env.SystemRoot,
@@ -86,7 +204,11 @@ async function main() {
     {
       windowsHide: true,
       stdio: ["ignore", "pipe", "inherit"],
-      env: { ...process.env, FIXTURE_NAME: name },
+      env: {
+        ...process.env,
+        FIXTURE_NAME: name,
+        FIXTURE_CLICK: click ? "1" : "0",
+      },
     },
   );
   const lines = createInterface({ input: proc.stdout });
@@ -100,6 +222,7 @@ async function main() {
     assert.match(point, /^-?\d+ -?\d+$/);
     const [x, y] = point.split(" ").map(Number);
     const at = { x, y };
+    if (click) return await exercisePointer(proc, lines, name, at);
     const adapter = createAdapter(spawn, { timeout: 5000 });
     const result = await adapter.snapshot({ at });
     const button = result?.controls.find(

@@ -292,6 +292,40 @@ test("LocalVision ignores parseable steps when generation stopped early", async 
   }
 });
 
+test("a local model that wants to move away after one click finishes without extra input", async () => {
+  const click = { action: "click", x: 400, y: 400, effect: "none" };
+  const actions = [];
+  let frames = 0;
+  const f = setup(
+    {
+      provider: "ollama",
+      model: "test",
+      frame: async () =>
+        ++frames === 1
+          ? "data:image/jpeg;base64,AAAA"
+          : "data:image/jpeg;base64,BBBB",
+      act: async (steps) => {
+        actions.push(...steps);
+      },
+    },
+    async (url) => {
+      if (url.endsWith("/api/show")) return ok({ capabilities: ["vision"] });
+      const content = JSON.stringify({
+        answer: "",
+        steps: [frames === 1 ? click : { action: "move", x: 700, y: 800 }],
+      });
+      return ok({ message: { content }, done: true, done_reason: "stop" });
+    },
+  );
+  await f.client.ask("Click the blue button once.");
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(actions, [click]);
+  assert.equal(frames, 2);
+  assert.equal(f.done.length, 1);
+  assert.match(f.done[0], /clicked once.*check/i);
+  assert.ok(!f.client.closed);
+  f.client.close();
+});
 test("LocalVision rejects missing or malformed screen frames cleanly", async () => {
   for (const badFrame of [null, "", "not-a-data-url"]) {
     const { client, errors } = setup(

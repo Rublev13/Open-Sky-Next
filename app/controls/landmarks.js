@@ -138,4 +138,32 @@ function visualHint(frame, text, decode) {
     return "";
   }
 }
-module.exports = { landmarks, visualHint };
+// In a scaled desktop image a small indicator can be hard to see even
+// after the model found it. Describe only the coloured area centred on
+// the original point. Never infer that a task succeeded from a colour.
+function clickObservation(frame, point, decode) {
+  if (!point || !decode || !/^data:image\/(?:png|jpeg);base64,/.test(frame))
+    return "";
+  try {
+    const img = decode(frame);
+    const size = img.getSize();
+    if (size.width > 4096 || size.height > 4096) return "";
+    const boxes = landmarks(size, img.toBitmap()).filter(
+      ([, x, y]) => Math.abs(x - point.x) <= 6 && Math.abs(y - point.y) <= 6,
+    );
+    if (boxes.length !== 1) return "";
+    const [color, x, y] = boxes[0];
+    return (
+      "After the click the rectangle at (" +
+      x +
+      ", " +
+      y +
+      ") in the latest image is " +
+      color +
+      ". This describes its visible color only."
+    );
+  } catch {
+    return "";
+  }
+}
+module.exports = { landmarks, visualHint, clickObservation };

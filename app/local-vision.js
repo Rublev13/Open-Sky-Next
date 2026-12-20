@@ -7,10 +7,13 @@ const {
   tool,
   singleClickLimit,
   unconfirmedClick,
+  checkClick,
+  clickReview,
+  verificationMove,
 } = require("./commands");
 const { complete } = require("./complete");
 const { pointTarget } = require("./controls/map");
-const { visualHint } = require("./controls/landmarks");
+const { visualHint, clickObservation } = require("./controls/landmarks");
 const { instructions } = require("./realtime");
 
 const { Speech, noTranscript } = require("./speech");
@@ -449,6 +452,7 @@ class LocalVision {
       let rejected = false,
         acted = false,
         beforeClick,
+        clickPoint,
         last,
         feedback,
         retry;
@@ -509,14 +513,18 @@ class LocalVision {
             : retry ||
               (i && constrained
                 ? 'The last action already ran once. This is the NEW screen. Check the original request against it. If complete, reply {"answer":"Done"}. Do not repeat the last action. If uncertain, answer briefly and say what you see.'
-                : i
-                  ? "Here is the updated screen. Continue only if needed."
-                  : text);
+                : beforeClick
+                  ? clickReview +
+                    ' Reply with JSON only, {"answer":"short final answer","steps":[]}.'
+                  : i
+                    ? "Here is the updated screen. Continue only if needed."
+                    : text);
         retry = undefined;
         // Gemma and other strict chat templates reject two consecutive user
         // messages. Send the previous action result with its updated frame.
-        const cues =
-          constrained && !acted && !target && this.decode
+        const cues = beforeClick
+          ? clickObservation(frame, clickPoint, this.decode)
+          : constrained && !acted && !target && this.decode
             ? visualHint(frame, text, this.decode)
             : "";
         const annotated = [feedback, hint, cues, prompt]
@@ -587,6 +595,8 @@ class LocalVision {
             ". Nothing changed on screen. Reply again for the same request and follow the schema exactly.";
           continue;
         }
+        if (beforeClick && verificationMove(checked))
+          return this.answer(text, this.tr?.(checkClick) ?? checkClick);
         limit?.(checked);
         if (last && repeats(last, checked))
           return this.answer(
@@ -594,8 +604,11 @@ class LocalVision {
             "Open Sky Next did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.",
           );
         last = checked;
-        if (limit && checked.some((s) => s.action === "click"))
+        const clicked = limit && checked.find((s) => s.action === "click");
+        if (clicked) {
           beforeClick = frame;
+          clickPoint = { x: clicked.x, y: clicked.y };
+        }
         const result = await this.act(checked);
         if (signal.aborted) return;
         acted = true;

@@ -188,6 +188,19 @@ function spoken(input) {
 // only narrows what a model may do. It never grants access to the desktop.
 const unconfirmedClick =
   "I clicked once. I couldn’t confirm a change on the screen.";
+const checkClick = "I clicked once. Please check the result on screen.";
+const clickReview =
+  "The single click was already sent. Verify the result in the latest image and answer in text only. No more desktop actions, including moving the pointer. If the result is unclear, say so.";
+const skippedMove = "The pointer was not moved. " + clickReview;
+// Some models try to move away from a button to check its colour. Refuse
+// that one request without executing it or granting any other tool rights.
+function verificationMove(steps) {
+  return (
+    steps.length === 1 &&
+    steps[0].action === "move" &&
+    (steps[0].effect === undefined || steps[0].effect === "none")
+  );
+}
 function singleClickLimit(input) {
   if (typeof input !== "string") return;
   const first = spoken(input)
@@ -637,6 +650,10 @@ module.exports = {
   spoken,
   singleClickLimit,
   unconfirmedClick,
+  checkClick,
+  clickReview,
+  skippedMove,
+  verificationMove,
   withoutCommandPrefix,
   local,
   navigation,

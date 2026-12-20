@@ -84,6 +84,59 @@ test("gateway saves and removes only its own credential, with an environment ove
   assert.equal(after.secret, before.secret);
 });
 
+test("after one requested click, a gateway can finish from the same observation without moving the pointer", async () => {
+  const click = { action: "click", x: 500, y: 300 };
+  const move = { action: "move", x: 640, y: 680, effect: "none" };
+  for (const repeat of [true, false]) {
+    const actions = [],
+      answers = [],
+      errors = [],
+      calls = [];
+    let frames = 0;
+    const bot = client(
+      async (_, init) => {
+        calls.push(JSON.parse(init.body));
+        if (calls.length === 3 && !repeat)
+          return reply({ role: "assistant", content: "Green" });
+        const step = calls.length === 1 ? click : move;
+        return reply({
+          role: "assistant",
+          tool_calls: [
+            {
+              id: "test-" + calls.length,
+              type: "function",
+              function: {
+                name: "desktop",
+                arguments: JSON.stringify({ steps: [step] }),
+              },
+            },
+          ],
+        });
+      },
+      {
+        frame: async () =>
+          ++frames === 1
+            ? "data:image/jpeg;base64,AAAA"
+            : "data:image/jpeg;base64,BBBB",
+        act: async (steps) => {
+          actions.push(...steps);
+        },
+        done: (s) => answers.push(s),
+        error: (s) => errors.push(s),
+      },
+    );
+    await bot.ask("Click the center of the button once.");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(actions, [click]);
+    assert.equal(frames, 2);
+    assert.equal(calls.length, 3);
+    assert.match(calls[2].messages.at(-1).content, /not moved.*text/i);
+    assert.equal(calls[2].messages.at(-1).tool_call_id, "test-2");
+    if (repeat) assert.match(answers[0], /clicked once.*check/i);
+    else assert.deepEqual(answers, ["Green"]);
+    bot.close();
+  }
+});
 test("public catalog filters out text-only, batch and non-tool models without sending a key", async () => {
   const model = {
     type: "language",

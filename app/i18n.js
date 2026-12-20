@@ -1,4 +1,6 @@
 const korean = {
+  "I clicked once. Please check the result on screen.":
+    "한 번 클릭했어요. 화면에서 결과를 확인해 주세요.",
   Commands: "명령",
   "Find an action or name it yourself": "동작을 찾거나 나만의 문구 지정",
   "Search commands and phrases": "명령 및 문구 검색",
@@ -865,6 +867,8 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "I clicked once. Please check the result on screen.":
+    "已单击一次。请在屏幕上检查结果。",
   Commands: "命令",
   "Find an action or name it yourself": "查找操作或自定义说法",
   "Search commands and phrases": "搜索命令和短语",
@@ -1723,6 +1727,8 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "I clicked once. Please check the result on screen.":
+    "已點按一次。請在螢幕上確認結果。",
   Commands: "指令",
   "Find an action or name it yourself": "尋找動作或自訂說法",
   "Search commands and phrases": "搜尋指令和短語",
@@ -2581,6 +2587,8 @@ const traditionalChinese = {
 };
 
 const russian = {
+  "I clicked once. Please check the result on screen.":
+    "Нажатие выполнено один раз. Проверьте результат на экране.",
   Commands: "Команды",
   "Find an action or name it yourself":
     "Найдите действие или задайте свою фразу",

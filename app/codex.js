@@ -12,6 +12,10 @@ const {
   scrollCorrection,
   singleClickLimit,
   unconfirmedClick,
+  checkClick,
+  clickReview,
+  skippedMove,
+  verificationMove,
   maxSteps,
   navigation,
   LocalCommands,
@@ -19,6 +23,7 @@ const {
 const { complete } = require("./complete");
 const { ready, transcribe } = require("./local-services");
 const { instructions } = require("./realtime");
+const { clickObservation } = require("./controls/landmarks");
 const { Speech, noTranscript } = require("./speech");
 const { takeProviderEnvironment } = require("./providers");
 const { connectorPath } = require("./connector");
@@ -502,6 +507,32 @@ class Subscription {
         });
         return;
       }
+      if (active.beforeClick && active.lastFrame && verificationMove(checked)) {
+        // The last frame already shows the result. No pointer movement,
+        // extra screenshot or replay. At most one read-only correction.
+        const contentItems = [{ type: "inputText", text: skippedMove }];
+        if (active.clickView) {
+          const { imageUrl, observation } = active.clickView;
+          active.clickView = null;
+          contentItems[0].text +=
+            "\nHere is the same post-click image for inspection. " +
+            observation;
+          contentItems.push({ type: "inputImage", imageUrl });
+        }
+        this.server.send({ id, result: { success: false, contentItems } });
+        if (active.declinedMove) {
+          this.current = null;
+          this.abort(active.id);
+          const note =
+            active.beforeClick === active.lastFrame
+              ? unconfirmedClick
+              : checkClick;
+          return this.done(this.tr?.(note) ?? note);
+        }
+        active.declinedMove = true;
+        active.reply = "";
+        return;
+      }
       active.limit?.(checked);
       active.pending = true;
       let result;
@@ -520,8 +551,11 @@ class Subscription {
       const hint = this.observe && (await this.observe(imageUrl));
       if (this.current !== active) return;
       const hash = frameHash(imageUrl);
-      if (active.limit && checked.some((s) => s.action === "click"))
+      const clicked = active.limit && checked.find((s) => s.action === "click");
+      if (clicked) {
         active.beforeClick = active.lastFrame;
+        active.clickPoint = { x: clicked.x, y: clicked.y };
+      }
       const unchanged = hash && hash === active.lastFrame;
       const changed = Boolean(hash && active.lastFrame && !unchanged);
       // A wait immediately after a screen transition can leave the model
@@ -531,6 +565,15 @@ class Subscription {
         unchanged &&
         active.frameChanged &&
         steps.every((step) => step.action === "wait");
+      // Only a limited turn can reuse one post-click image. Keep the latest
+      // one in that turn alone, discarding it on refusal or cancellation.
+      const postClick =
+        active.beforeClick && hash && active.beforeClick !== hash;
+      const observation = postClick
+        ? clickObservation(imageUrl, active.clickPoint, this.decode)
+        : "";
+      active.clickView =
+        postClick && !active.declinedMove ? { imageUrl, observation } : null;
       const contentItems = [
         {
           type: "inputText",
@@ -544,6 +587,8 @@ class Subscription {
             unchanged &&
               !repeatForWait &&
               "Fresh screenshot is unchanged. Refer to the last image in this turn.",
+            observation,
+            active.beforeClick && clickReview,
             hint,
           ]
             .filter(Boolean)
@@ -574,6 +619,8 @@ class Subscription {
         throw Error(p.turn?.error?.message || "ChatGPT request interrupted.");
       if (active.beforeClick && active.beforeClick === active.lastFrame)
         return this.done(this.tr?.(unconfirmedClick) ?? unconfirmedClick);
+      if (active.declinedMove && !active.reply?.trim())
+        return this.done(this.tr?.(checkClick) ?? checkClick);
       this.done(
         active.needsCorrection
           ? active.executed

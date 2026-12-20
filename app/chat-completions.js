@@ -2,6 +2,7 @@ const { conversation } = require("./conversation");
 const { Speech, noTranscript } = require("./speech");
 const { readMessage, IncompleteResponseError } = require("./chat-stream");
 const { instructions } = require("./realtime");
+const { clickObservation } = require("./controls/landmarks");
 const {
   tool,
   validate,
@@ -11,6 +12,10 @@ const {
   maxSteps,
   singleClickLimit,
   unconfirmedClick,
+  checkClick,
+  clickReview,
+  skippedMove,
+  verificationMove,
 } = require("./commands");
 
 // This check only adds a hint to the displayed answer. Some gateways leave
@@ -147,7 +152,9 @@ class ChatCompletions {
       const seen = new Set();
       const limit = singleClickLimit(text);
       let correcting = false,
+        declinedMove = false,
         beforeClick,
+        clickPoint,
         currentFrame,
         picture;
       for (let i = 0; i < 20; i++) {
@@ -162,10 +169,18 @@ class ChatCompletions {
             return this.done(this.tr?.(unconfirmedClick) ?? unconfirmedClick);
           currentFrame =
             limit && url?.startsWith("data:image/") ? url : undefined;
+          const observation =
+            beforeClick && clickObservation(url, clickPoint, this.decode);
           const content = [
             i
-              ? { type: "text", text: "Updated screen after your actions." }
+              ? {
+                  type: "text",
+                  text: beforeClick
+                    ? clickReview
+                    : "Updated screen after your actions.",
+                }
               : prompt,
+            ...(observation ? [{ type: "text", text: observation }] : []),
             ...(hint ? [{ type: "text", text: hint }] : []),
             { type: "image_url", image_url: { url } },
           ];
@@ -268,9 +283,24 @@ class ChatCompletions {
           });
           continue;
         }
+        if (beforeClick && verificationMove(checked)) {
+          if (declinedMove)
+            return this.done(this.tr?.(checkClick) ?? checkClick);
+          declinedMove = true;
+          correcting = true;
+          messages.push(message, {
+            role: "tool",
+            tool_call_id: call.id,
+            content: skippedMove,
+          });
+          continue;
+        }
         limit?.(checked);
-        if (limit && checked.some((s) => s.action === "click"))
+        const clicked = limit && checked.find((s) => s.action === "click");
+        if (clicked) {
           beforeClick = currentFrame;
+          clickPoint = { x: clicked.x, y: clicked.y };
+        }
         const result = await this.act(checked);
         if (turn.signal.aborted) return;
         picture.splice(1);

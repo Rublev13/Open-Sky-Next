@@ -1,6 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { landmarks, visualHint } = require("../app/controls/landmarks");
+const {
+  landmarks,
+  visualHint,
+  clickObservation,
+} = require("../app/controls/landmarks");
 function fixture(width = 800, height = 480) {
   const pixels = Buffer.alloc(4 * width * height, 255);
   const rect = (left, top, w, h, bgra) => {
@@ -51,6 +55,43 @@ test("no landmarks from grayscale, transparent overlays, fine lines, a solid bac
   for (let i = 0; i < 17; i++) f.rect(5 + i * 45, 440, 20, 20, red);
   assert.deepEqual(f.read(), []);
   assert.deepEqual(landmarks({ width: 1e6, height: 1e6 }, Buffer.alloc(0)), []);
+});
+test("post-click colour is measured only for a matching target in the supplied image", () => {
+  const data = "data:image/jpeg;base64,AA==";
+  const step = { action: "click", x: 700, y: 300 };
+  for (const [w, h] of [
+    [800, 480],
+    [1440, 810],
+    [3840, 2160],
+  ]) {
+    const f = fixture(w, h);
+    const x = Math.round(w * 0.7),
+      y = Math.round(h * 0.3);
+    f.rect(20, 40, 120, 75, red);
+    f.rect(x - 80, y - 50, 160, 100, blue);
+    const before = clickObservation(data, step, () => f);
+    assert.match(before, /blue/i);
+    assert.doesNotMatch(before, /red|data:image|success|Done|\bclick again\b/i);
+    f.rect(x - 80, y - 50, 160, 100, [25, 160, 30, 255]);
+    const after = clickObservation(data, step, () => f);
+    assert.match(after, /green/i);
+    assert.doesNotMatch(after, /blue|data:image|success|Done|\bclick again\b/i);
+    assert.equal(
+      clickObservation(data, { ...step, x: 500 }, () => f),
+      "",
+    );
+  }
+  assert.equal(
+    clickObservation(data, step, () => {
+      throw Error("bad image");
+    }),
+    "",
+  );
+  assert.equal(
+    clickObservation("https://example.invalid", step, assert.fail),
+    "",
+  );
+  assert.equal(clickObservation(data, null, assert.fail), "");
 });
 test("optional cues use only the current frame and contain neither screen text nor executable actions", () => {
   const f = fixture(),
