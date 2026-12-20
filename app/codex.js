@@ -2,11 +2,14 @@ const { spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { createInterface } = require("node:readline");
 const { homedir, tmpdir } = require("node:os");
-const { join, dirname, delimiter } = require("node:path");
-const { existsSync, realpathSync } = require("node:fs");
+const { join, dirname, delimiter, isAbsolute } = require("node:path");
+const { existsSync, realpathSync, statSync } = require("node:fs");
+const { applyProxy } = require("./codex-proxy");
 const {
   tool,
   validate,
+  singleClickLimit,
+  unconfirmedClick,
   maxSteps,
   navigation,
   LocalCommands,
@@ -18,7 +21,7 @@ const { Speech, noTranscript } = require("./speech");
 const { takeProviderEnvironment } = require("./providers");
 const { connectorPath } = require("./connector");
 
-function command() {
+function command({ requireHost = false } = {}) {
   const own = connectorPath();
   if (own && existsSync(own)) return [own, []];
   const win = process.platform === "win32";
@@ -27,7 +30,16 @@ function command() {
     join(home, ".local", "bin"),
     join(home, ".codex", "packages", "standalone", "current", "bin"),
     ...(win
-      ? [join(process.env.APPDATA || home, "npm")]
+      ? [
+          join(process.env.APPDATA || home, "npm"),
+          join(
+            process.env.LOCALAPPDATA || home,
+            "Programs",
+            "OpenAI",
+            "Codex",
+            "bin",
+          ),
+        ]
       : [
           "/opt/homebrew/bin",
           "/usr/local/bin",
@@ -35,20 +47,49 @@ function command() {
         ]),
     ...(process.env.PATH || "").split(delimiter),
   ];
-  for (const dir of folders.filter(Boolean)) {
-    const file = join(dir, win ? "codex.exe" : "codex");
-    if (existsSync(file)) {
-      const real = realpathSync(file);
-      if (!real.endsWith(".js")) return [file, []];
-      const node = join(dirname(file), "node");
-      return [existsSync(node) ? node : "node", [real]];
-    }
-    const js = join(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
-    if (win && existsSync(js)) return ["node.exe", [js]];
-  }
+  const found = findProgram(folders, win, requireHost);
+  if (found) return found;
   throw Error(
     "Sign in with ChatGPT in Settings first. Open Sky Next adds the Codex CLI for you.",
   );
+}
+
+// Old single-file connectors work for text but cannot launch the desktop
+// tool. Prefer a complete installation and only pair binaries in one folder.
+function findProgram(folders, win, requireHost = true) {
+  let wrapper, standalone;
+  for (const dir of new Set(folders.filter((d) => d && isAbsolute(d)))) {
+    const file = join(dir, win ? "codex.exe" : "codex");
+    try {
+      if (existsSync(file) && statSync(file).isFile()) {
+        const real = realpathSync(file);
+        if (!real.endsWith(".js")) {
+          const host = join(
+            dirname(real),
+            win ? "codex-code-mode-host.exe" : "codex-code-mode-host",
+          );
+          const companion = statSync(host, { throwIfNoEntry: false });
+          if (companion?.isFile() && companion.size > 0) return [file, []];
+          standalone ??= [file, []];
+        } else {
+          const node = join(dirname(file), "node");
+          wrapper ??= [existsSync(node) ? node : "node", [real]];
+        }
+      }
+      const js = join(
+        dir,
+        "node_modules",
+        "@openai",
+        "codex",
+        "bin",
+        "codex.js",
+      );
+      if (win && existsSync(js)) wrapper ??= ["node.exe", [js]];
+    } catch {
+      // Stale symlink or an inaccessible installation. Keep searching.
+    }
+  }
+  return wrapper || (!requireHost ? standalone : undefined);
 }
 
 class Server {
@@ -56,6 +97,7 @@ class Server {
     const [program, args] = command();
     const env = { ...process.env };
     takeProviderEnvironment(env);
+    if (process.platform === "win32") applyProxy(env);
     this.child = spawn(
       program,
       [
@@ -182,14 +224,8 @@ class Subscription {
     Object.assign(this, callbacks);
     this.generation = 0;
     this.rate = this.localVoice ? 16000 : 24000;
-    this.server = new Transport();
-    this.server.onError = (message) => this.fail(message);
-    this.server.onEvent = (msg) => {
-      const g = this.generation;
-      this.receive(msg).catch((e) => {
-        if (this.generation === g) this.fail(e.message);
-      });
-    };
+    this.Transport = Transport;
+    this.deferred = !!(this.localVoice && this.deferConnection);
     this.speech = new Speech(
       () => {
         this.interrupt();
@@ -198,7 +234,8 @@ class Subscription {
       (url, pending) => {
         const g = this.generation;
         this.ask(null, url, pending).catch((e) => {
-          if (g === this.generation) this.fail(e.message);
+          if (g === this.generation && !this.recover?.(e.message))
+            this.fail(e.message);
         });
       },
       this.prepare,
@@ -221,13 +258,52 @@ class Subscription {
         },
       );
     }
-    this.ready = this.start();
-    this.ready.catch((e) => this.fail(e.message));
+    if (!this.deferred)
+      this.ensureConnection().catch((e) => this.fail(e.message));
   }
-  async start() {
-    if (!(await this.server.account()))
+  // Local speech must keep working when Codex isn't online. A new
+  // visual request is the only thing that can start a fresh connection.
+  // Never replay the failed request or take a frame before authentication.
+  ensureConnection() {
+    if (this.ready) return this.ready;
+    const server = (this.server = new this.Transport());
+    const discard = () => {
+      if (this.server !== server || this.closed) return;
+      this.ready = this.threadId = this.server = null;
+      server.close();
+    };
+    server.onError = (message) => {
+      if (this.closed || this.server !== server) return;
+      if (!this.deferred) return this.fail(message);
+      discard();
+      if (!this.current) return;
+      this.current = null;
+      if (!this.recover?.(message)) this.fail(message);
+    };
+    server.onEvent = (msg) => {
+      if (this.server !== server || this.closed) return;
+      const g = this.generation;
+      this.receive(msg).catch((e) => {
+        if (
+          this.server === server &&
+          this.generation === g &&
+          !this.recover?.(e.message)
+        )
+          this.fail(e.message);
+      });
+    };
+    this.ready = this.start(server);
+    if (this.deferred) this.ready.catch(discard);
+    return this.ready;
+  }
+  async start(server) {
+    if (!(await server.account()))
       throw Error("Sign in with ChatGPT in Open Sky Next Settings.");
-    const { data } = await this.server.request("model/list");
+    if (this.closed || this.server !== server)
+      throw Error("Codex disconnected.");
+    const { data } = await server.request("model/list");
+    if (this.closed || this.server !== server)
+      throw Error("Codex disconnected.");
     const models = require("./providers").codexModels(data);
     const model = this.model
       ? models.find((m) => m.id === this.model)
@@ -237,9 +313,9 @@ class Subscription {
     this.hasAudio = model.audio;
     // Recheck the live account catalog before requesting higher usage.
     this.tier = model.tiers.find((t) => t.id === this.speed)?.id;
-    if (this.tier) this.speech.pauseBlocks = 13;
+    if (this.tier && !this.speech.longPauses) this.speech.pauseBlocks = 13;
     this.selected?.(model.id);
-    const { thread } = await this.server.request("thread/start", {
+    const { thread } = await server.request("thread/start", {
       model: model.id,
       modelProvider: "openai",
       ephemeral: true,
@@ -249,7 +325,7 @@ class Subscription {
       environments: [],
       baseInstructions:
         instructions +
-        " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests.",
+        " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests. A desktop result includes the latest screenshot after your actions or says that it is unchanged. Check this result immediately. If the task is complete, answer now. Wait only for a visible transition or loading indicator. Never repeat a click to check if it worked.",
       developerInstructions: this.preferences || null,
       dynamicTools: [
         {
@@ -260,10 +336,12 @@ class Subscription {
         },
       ],
     });
+    if (this.closed || this.server !== server)
+      throw Error("Codex disconnected.");
     this.threadId = thread.id;
   }
   async voiceReady() {
-    await this.ready;
+    if (!this.deferred) await this.ready;
     if (this.localVoice) return ready("whisper", this.request);
     if (!this.hasAudio)
       throw Error(
@@ -282,8 +360,10 @@ class Subscription {
         ? (pending?.controller ?? new AbortController())
         : null;
     if (turnController) this.voiceTurn = turnController;
-    if (!this.threadId) this.status("Connecting to ChatGPT…");
-    await this.ready;
+    if (!turnController || !this.deferred) {
+      if (!this.threadId) this.status("Connecting to ChatGPT…");
+      await this.ensureConnection();
+    }
     if (this.closed || g !== this.generation) return;
     this.arm();
     if (turnController) {
@@ -322,10 +402,18 @@ class Subscription {
       }
       if (this.closed || g !== this.generation) return;
       audio = null;
+      if (this.deferred) {
+        if (!this.threadId) this.status("Connecting to ChatGPT…");
+        await this.ensureConnection();
+        if (this.closed || g !== this.generation) return;
+      }
     }
+    if (!this.server || !this.threadId) throw Error("Codex disconnected.");
+    const server = this.server;
     this.status("Looking…");
     const url = await this.frame();
     if (this.closed || g !== this.generation) return;
+    if (this.server !== server) throw Error("Codex disconnected.");
     this.status("Thinking…");
     const hint = this.observe && (await this.observe(url));
     if (this.closed || g !== this.generation) return;
@@ -336,18 +424,21 @@ class Subscription {
         ? { type: "audio", url: audio }
         : { type: "text", text, text_elements: [] },
     ];
-    const { turn } = await this.server.request("turn/start", {
+    if (this.server !== server) throw Error("Codex disconnected.");
+    const { turn } = await server.request("turn/start", {
       threadId: this.threadId,
       input,
       effort: "low",
       ...(this.tier ? { serviceTierForTurn: this.tier } : {}),
     });
+    if (this.server !== server) throw Error("Codex disconnected.");
     if (g !== this.generation || this.closed) {
       this.abort(turn.id);
       return;
     }
     this.current = {
       id: turn.id,
+      limit: singleClickLimit(text),
       reply: "",
       rounds: 0,
       lastFrame: frameHash(url),
@@ -372,14 +463,23 @@ class Subscription {
       if (p.tool !== "desktop" || ++active.rounds > 20)
         throw Error("Paused. Ask to continue.");
       const steps = p.arguments?.steps;
-      // Codex can exceed the schema limit by appending a wait. Let it
-      // replan once, before any input is sent. Never replay a partial batch.
-      if (
-        Array.isArray(steps) &&
-        steps.length > maxSteps &&
-        !active.replanned
-      ) {
+      // Reject a bad batch in its entirety. Do not guess whether pixels
+      // refer to the monitor, logical desktop or the scaled preview.
+      // One correction is allowed only for a validation failure. Once
+      // act() has started the result can be uncertain, so never retry it.
+      let checked;
+      try {
+        checked = validate(steps);
+      } catch (error) {
+        if (active.replanned) throw error;
+        const oversized = Array.isArray(steps) && steps.length > maxSteps;
+        if (
+          !oversized &&
+          !["Invalid position", "Invalid region"].includes(error.message)
+        )
+          throw error;
         active.replanned = true;
+        active.needsCorrection = true;
         this.server.send({
           id,
           result: {
@@ -387,29 +487,37 @@ class Subscription {
             contentItems: [
               {
                 type: "inputText",
-                text: `No actions ran. Send at most ${maxSteps} actions including waits, then inspect the screen before continuing.`,
+                text: oversized
+                  ? `No actions ran. Send at most ${maxSteps} actions including waits, then inspect the screen before continuing.`
+                  : "No actions ran in this batch. Use numeric coordinates from 0 to 1000 relative to the most recent image, origin top left. For regions use positive w and h within those bounds. Correct just this batch without repeating any earlier actions.",
               },
             ],
           },
         });
         return;
       }
+      active.limit?.(checked);
       active.pending = true;
       let result;
       try {
-        result = await this.act(validate(steps));
+        result = await this.act(checked);
       } catch (e) {
         if (this.current !== active) return;
         throw e;
       }
       if (this.current !== active) return;
+      active.needsCorrection = false;
+      active.executed = true;
       this.arm();
       const imageUrl = await this.frame();
       if (this.current !== active) return;
       const hint = this.observe && (await this.observe(imageUrl));
       if (this.current !== active) return;
       const hash = frameHash(imageUrl);
+      if (active.limit && checked.some((s) => s.action === "click"))
+        active.beforeClick = active.lastFrame;
       const unchanged = hash && hash === active.lastFrame;
+      const changed = Boolean(hash && active.lastFrame && !unchanged);
       // A wait immediately after a screen transition can leave the model
       // referring to the old target. Show the settled view once. Later waits
       // on the same screen still get just the result and fresh control hints.
@@ -422,6 +530,9 @@ class Subscription {
           type: "inputText",
           text: [
             result || "Executed",
+            changed &&
+              checked.some((s) => s.action === "click") &&
+              "The image changed after the click. Inspect this updated image now. If the goal is visible, finish without waiting or clicking again.",
             repeatForWait &&
               "The screen stayed the same while waiting. Use the attached image.",
             unchanged &&
@@ -437,7 +548,7 @@ class Subscription {
         contentItems.push({ type: "inputImage", imageUrl });
       active.pending = false;
       this.server.send({ id, result: { success: true, contentItems } });
-      active.frameChanged = Boolean(hash && active.lastFrame && !unchanged);
+      active.frameChanged = changed;
       active.lastFrame = hash;
       this.status("Checking…");
     }
@@ -455,7 +566,18 @@ class Subscription {
       this.current = null;
       if (p.turn?.status !== "completed")
         throw Error(p.turn?.error?.message || "ChatGPT request interrupted.");
-      this.done(active.reply || "Done");
+      if (active.beforeClick && active.beforeClick === active.lastFrame)
+        return this.done(this.tr?.(unconfirmedClick) ?? unconfirmedClick);
+      this.done(
+        active.needsCorrection
+          ? active.executed
+            ? "I couldn't confirm the last target. Check the screen and ask again."
+            : "No actions ran. Check the target and ask again."
+          : active.reply?.trim() ||
+              (active.executed
+                ? "Done"
+                : "No actions ran. Check the target and ask again."),
+      );
     }
   }
   abort(turnId) {
@@ -479,7 +601,7 @@ class Subscription {
     this.voiceTurn = null;
     this.speech.reset();
     this.current = null;
-    this.server.close();
+    this.server?.close();
   }
   fail(message) {
     if (!this.closed) {
@@ -488,4 +610,4 @@ class Subscription {
     }
   }
 }
-module.exports = { Subscription, Server, command };
+module.exports = { Subscription, Server, command, findProgram };

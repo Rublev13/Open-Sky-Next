@@ -11,6 +11,57 @@ const LocalVision = require("../app/local-vision");
 const { Vercel } = require("../app/vercel");
 const { endpoint } = require("../app/local-services");
 
+test("Russian desktop requests and screenshot aliases remain exact, local commands", () => {
+  for (const [request, command] of [
+    ["Сделай снимок экрана", "take a screenshot"],
+    ["Скопируй скриншот", "take a screenshot"],
+    ["Прокрути вниз", "scroll down"],
+    ["Пролистай немного вверх", "scroll up a little"],
+    ["Переключись на следующую вкладку", "next tab"],
+    ["Открой адресную строку", "address bar"],
+    ["Скопируй выделенный текст", "copy selected text"],
+    ["Открой Стим", "open steam"],
+    ["Открой, пожалуйста, мне калькулятор.", "open calculator"],
+    ["Открой мне, пожалуйста, Google Хром", "open chrome"],
+    ["Опен Скай, открой приложение Блокнот", "open notepad"],
+    ["Открой программу «Калькулятор»", "open calculator"],
+    ["Запусти браузер Гугл Хром", "open chrome"],
+    ["Запусти, пожалуйста, Гугл Хром.", "open chrome"],
+    ["Открой Гуглхром", "open chrome"],
+    ["Открой Гуглохром.", "open chrome"],
+    ["Открой мой компьютер", "open files"],
+    ["Открыть Телеграм", "open telegram"],
+    ["Запусти WhatsApp", "open whatsapp"],
+    ["Запусти приложение Майкрософт Ворд", "open word"],
+    ["Запусти Диспетчер задач", "open taskmanager"],
+    ["Запусти паинт", "open paint"],
+    ["Открой Пауэрпоинт", "open powerpoint"],
+    ["Открой папку Загрузки", "open downloads"],
+    ["Открой документы", "open documents"],
+    ["Открой рабочий стол", "open desktop"],
+    ["Запусти Brave", "open brave"],
+    ["Открой Брейв", "open brave"],
+    ["Открой проводник", "open files"],
+    ["Открой настройки", "open settings"],
+    ["Запусти Фаерфокс", "open Firefox"],
+    ["Открой Эдж", "open edge"],
+  ]) {
+    const expected = local(command, "en", "win32");
+    assert.ok(expected, command);
+    for (const language of ["ru", "auto"])
+      assert.deepEqual(local(request, language, "win32"), expected, request);
+    assert.equal(local(request, "pl", "win32"), undefined, request);
+    assert.equal(local("Не " + request, "ru", "win32"), undefined);
+    assert.equal(local(request + " и отправь", "ru", "win32"), undefined);
+  }
+  for (const request of ["Take SS", "Take a screen shot", "Take screenshot"]) {
+    assert.deepEqual(local(request), local("take a screenshot"));
+  }
+  assert.equal(local("сделай скриншот и отправь"), undefined);
+  assert.equal(local("take SS of region"), undefined);
+  assert.equal(local("Открой Стим", "ru", "darwin"), undefined);
+});
+
 test("allow only named folders and apps, including polite spoken requests", () => {
   for (const [input, name] of [
     ["Hey Open Sky Next, can you open Chrome?", "chrome"],
@@ -68,6 +119,42 @@ test("allow only named folders and apps, including polite spoken requests", () =
     () => validate([{ action: "open", text: "/tmp" }]),
     /Unsupported app/,
   );
+});
+
+test("Russian Chrome speech matches whole names in either alphabet", () => {
+  for (const language of ["ru", "auto"]) {
+    for (const phrase of [
+      "Открой Гугл Хром.",
+      "Открой хром!",
+      "Запусти Chrome",
+      "Открой Google Хром",
+      "Запустить браузер Гугл Chrome",
+      "Открыть Google Chrome.",
+      "Пожалуйста, открой Гугл Хром",
+      "Открой, пожалуйста, браузер Хром.",
+      "Открой Хром, пожалуйста.",
+    ])
+      assert.deepEqual(
+        local(phrase, language, "win32"),
+        {
+          action: "open",
+          text: "chrome",
+        },
+        phrase,
+      );
+    for (const phrase of [
+      "Не открывай Гугл Хром",
+      "Как открыть Гугл Хром?",
+      "Открой Гугл Хром и напечатай текст",
+      "Открой Google Chrome https://example.com",
+      "Запусти chrome.exe",
+      "Запусти chrome --help",
+      "Открой Гугл Хром; открой блокнот",
+      "Запусти настройки хрома",
+    ])
+      assert.equal(local(phrase, language, "win32"), undefined, phrase);
+  }
+  assert.equal(local("Открой Гугл Хром", "pl", "win32"), undefined);
 });
 
 test("exact Chinese Chrome requests use the same local app as open Chrome", () => {

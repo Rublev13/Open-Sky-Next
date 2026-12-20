@@ -2,7 +2,14 @@ const { conversation } = require("./conversation");
 const { Speech, noTranscript } = require("./speech");
 const { readMessage, IncompleteResponseError } = require("./chat-stream");
 const { instructions } = require("./realtime");
-const { tool, validate, LocalCommands } = require("./commands");
+const {
+  tool,
+  validate,
+  LocalCommands,
+  maxSteps,
+  singleClickLimit,
+  unconfirmedClick,
+} = require("./commands");
 
 // This check only adds a hint to the displayed answer. Some gateways leave
 // a closing tool tag and an extra brace after the JSON. Never dispatch it.
@@ -83,7 +90,6 @@ class ChatCompletions {
     if (this.closed) return;
     this.turn?.abort();
     const { label } = this.constructor;
-    const endpoint = this.constructor.endpoint ?? this.endpoint;
     const turn = pending?.controller ?? new AbortController();
     this.turn = turn;
     try {
@@ -121,6 +127,9 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         audio = null;
       }
+      if (!audio && this.localPlan && (await this.localPlan(text, turn)))
+        return;
+      const endpoint = this.constructor.endpoint ?? this.endpoint;
       const dialogue =
         !audio && conversation(text, this.history, this.preferences);
       const messages = dialogue || [
@@ -134,14 +143,23 @@ class ChatCompletions {
           }
         : { type: "text", text };
       const seen = new Set();
+      const limit = singleClickLimit(text);
+      let correcting = false,
+        beforeClick,
+        currentFrame,
+        picture;
       for (let i = 0; i < 20; i++) {
-        this.arm();
-        if (!dialogue) {
+        if (!correcting) this.arm();
+        if (!dialogue && !correcting) {
           this.status("Looking…");
           const url = await this.frame();
           if (turn.signal.aborted) return;
           const hint = this.observe && (await this.observe(url));
           if (turn.signal.aborted) return;
+          if (beforeClick && beforeClick === url)
+            return this.done(this.tr?.(unconfirmedClick) ?? unconfirmedClick);
+          currentFrame =
+            limit && url?.startsWith("data:image/") ? url : undefined;
           const content = [
             i
               ? { type: "text", text: "Updated screen after your actions." }
@@ -149,8 +167,10 @@ class ChatCompletions {
             ...(hint ? [{ type: "text", text: hint }] : []),
             { type: "image_url", image_url: { url } },
           ];
+          picture = content;
           messages.push({ role: "user", content });
         }
+        correcting = false;
         this.status("Thinking…");
         const requestSignal = AbortSignal.any([
           turn.signal,
@@ -222,9 +242,32 @@ class ChatCompletions {
         } catch {
           throw Error("Invalid tool arguments from " + label + ".");
         }
-        const result = await this.act(validate(parsed?.steps));
+        // A model can append a wait beyond the schema limit. Only the
+        // first plan can be corrected, before any input. Reuse its exact
+        // observation and input guard. Never split or replay the batch.
+        if (
+          i === 0 &&
+          Array.isArray(parsed?.steps) &&
+          (!parsed.steps.length || parsed.steps.length > maxSteps)
+        ) {
+          correcting = true;
+          messages.push(message, {
+            role: "tool",
+            tool_call_id: call.id,
+            content:
+              "No actions ran. Send 1 to " +
+              maxSteps +
+              " steps including waits, or answer without using a tool.",
+          });
+          continue;
+        }
+        const checked = validate(parsed?.steps);
+        limit?.(checked);
+        if (limit && checked.some((s) => s.action === "click"))
+          beforeClick = currentFrame;
+        const result = await this.act(checked);
         if (turn.signal.aborted) return;
-        messages.at(-1).content.splice(1);
+        picture.splice(1);
         messages.push(message, {
           role: "tool",
           tool_call_id: call.id,
@@ -277,6 +320,7 @@ class ChatCompletions {
   }
   fail(message) {
     if (this.closed) return;
+    if (this.recover?.(message)) return;
     this.close();
     this.error(message);
   }

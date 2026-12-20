@@ -8,15 +8,19 @@ const {
   validate,
   withoutCommandPrefix,
 } = require("./commands");
-const { findLabel, hit } = require("./controls/map");
+const { findLabel, hit, cleanName } = require("./controls/map");
 
 // Reserve these prefixes even on a typo in the arguments. Never forward a
 // malformed definition or a missing workflow's inputs to the model.
 const request = (text) => withoutCommandPrefix(text.trim());
 const managesWorkflows = (text) =>
-  /^(?:(?:save|delete)\s+workflow|list\s+workflows)\b/i.test(request(text));
+  /^(?:(?:save|delete|inspect)\s+workflow|list\s+workflows)\b/i.test(
+    request(text),
+  );
 const isWorkflow = (text) =>
   managesWorkflows(text) || /^run\s+workflow\b/i.test(request(text));
+const readsWorkflow = (text) =>
+  /^(?:list\s+workflows|inspect\s+workflow)\b/i.test(request(text));
 
 function json(text) {
   try {
@@ -26,6 +30,12 @@ function json(text) {
   }
 }
 
+function controlName(text) {
+  // The accessible map drops unsafe or oversize names and normalizes spaces.
+  // A saved name which can never occur there would fail on every replay.
+  if (!text || cleanName(text) !== text)
+    throw Error("Expected a control name up to 96 characters.");
+}
 function compile(lines) {
   if (!Array.isArray(lines) || !lines.length || lines.length > maxSteps)
     throw Error("Expected 1–" + maxSteps + " workflow steps.");
@@ -47,6 +57,7 @@ function compile(lines) {
     } else if (step.action === "type" || /[{}]/.test(line)) {
       throw Error("Use a separate input such as type {{query}}.");
     }
+    if (target && !field) controlName(step.text);
     if (!target) validate([step]);
     return step;
   });
@@ -84,10 +95,9 @@ function bind({ steps, fields }, argument, single) {
     if (field) step.text = inputs[field];
     if (
       ["click", "wait for", "expect"].includes(step.action) &&
-      step.text != null &&
-      (!step.text.trim() || step.text.length > 96)
+      step.text != null
     )
-      throw Error("Expected a control name up to 96 characters.");
+      controlName(step.text);
     return step;
   });
 }
@@ -203,13 +213,13 @@ async function workflow(text, options) {
   if (/^list\s+workflows(?:,?\s+please)?$/i.test(line))
     return Object.keys(workflows).sort().join(", ") || "No saved workflows";
   const match =
-    /^(save|delete|run)\s+workflow\s+([a-z][a-z0-9 -]*?)(?: (?:with (.+)|([\[{].*)))?$/i.exec(
+    /^(save|delete|inspect|run)\s+workflow\s+([a-z][a-z0-9 -]*?)(?: (?:with (.+)|([\[{].*)))?$/i.exec(
       line,
     );
   if (!match) throw Error("Check the workflow name and arguments.");
   const [, operation, words, single, argument] = match;
   const verb = operation.toLowerCase();
-  if (voice && verb !== "run")
+  if (voice && verb !== "run" && verb !== "inspect")
     throw Error("Type changes to saved workflows in the bar.");
   const name = words.trim().toLowerCase().replace(/\s+/g, "-");
   if (!/^[a-z][a-z0-9-]{0,47}$/.test(name))
@@ -224,6 +234,26 @@ async function workflow(text, options) {
     return "Saved " + [name, ...fields].join(" · ");
   }
   if (!exists) throw Error("Workflow not found.");
+  if (verb === "inspect") {
+    if (single || argument) throw Error("Specify only a workflow name.");
+    const lines = workflows[name];
+    const { steps, fields } = compile(lines);
+    const inputs = fields.length
+      ? "Required inputs · " + fields.join(", ")
+      : "No inputs";
+    return [
+      name,
+      inputs,
+      ...lines.map(
+        (line, i) =>
+          i +
+          1 +
+          ". " +
+          line.trim() +
+          (steps[i].action === "expect" ? " (checked during replay)" : ""),
+      ),
+    ].join("\n");
+  }
   if (verb === "delete") {
     if (single || argument) throw Error("Specify only a workflow name.");
     delete workflows[name];
@@ -233,4 +263,4 @@ async function workflow(text, options) {
   return replay(bind(compile(workflows[name]), argument, single), options);
 }
 
-module.exports = { isWorkflow, managesWorkflows, workflow };
+module.exports = { isWorkflow, managesWorkflows, readsWorkflow, workflow };

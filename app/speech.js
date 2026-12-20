@@ -53,6 +53,12 @@ class Speech {
     this.pending?.controller.abort();
     this.pending = null;
   }
+  // An intentional gap between clauses shouldn't send the first half of
+  // the sentence. Keep the 30 second cap and the same cancellation rules.
+  waitLonger() {
+    this.longPauses = true;
+    this.pauseBlocks = this.recognize ? 35 : 60;
+  }
   discardPartial() {
     this.partialRequest?.controller.abort();
     this.partialRequest = null;
@@ -185,7 +191,11 @@ class Speech {
         this.attempts++;
         this.hear(false);
       }
-      const limit = this.recognize ? thinkingBlocks : this.pauseBlocks;
+      const limit = this.recognize
+        ? this.longPauses
+          ? 90
+          : thinkingBlocks
+        : this.pauseBlocks;
       if ((!loud && this.quiet >= limit) || this.parts.length >= 1500)
         this.end();
       else if (this.recognize) this.decide();

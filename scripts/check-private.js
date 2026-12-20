@@ -25,10 +25,27 @@ fs.writeFileSync(
   }),
 );
 const start = OnDevice.prototype.start;
+const resume = process.argv.includes("--resume");
+const keepFocus = process.argv.includes("--keep-focus");
+if (keepFocus && process.platform !== "win32")
+  throw Error("--keep-focus requires Windows.");
+const question =
+  "What colors do you see on my screen from left to right? Do not click or type.";
+let generations = 0;
+const cold = Promise.withResolvers();
+let interrupt = false;
+let starts = 0;
 OnDevice.prototype.start = function () {
   this.server.models = this.folder = path.resolve(folder);
-  return start.call(this);
+  const ready = start.call(this);
+  if (resume && !starts++) {
+    interrupt = true;
+    return Promise.all([ready, cold.promise]).then(([url]) => url);
+  }
+  return ready;
 };
+const native = require("../app/native");
+if (resume) native.typing = () => interrupt;
 const denied = () => {
   throw Error("Real screen and input are disabled in this test.");
 };
@@ -38,6 +55,15 @@ const request = global.fetch;
 global.fetch = (url, init) => {
   if (new URL(url).hostname !== "127.0.0.1")
     return Promise.reject(Error("Only loopback allowed"));
+  if (init?.method === "POST" && url.endsWith("/v1/chat/completions")) {
+    generations++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.response_format, undefined);
+    assert.equal(
+      body.messages.at(-1).content.find((part) => part.type === "text").text,
+      question,
+    );
+  }
   return request(url, init);
 };
 require("../app/main");
@@ -49,18 +75,56 @@ app
       w.webContents.getURL().endsWith("bar.html"),
     );
     const run = (script) => win.webContents.executeJavaScript(script);
+    if (keepFocus) {
+      // Simulate the shell refusing the original focus handoff. Leave
+      // real keyboard and click detection in place during the request.
+      win.blur = win.hide = win.showInactive = () => {};
+      win.isFocused = () => true;
+      native.focus = () => false;
+      console.log("Simulated retained bar focus");
+    }
     assert.equal(
       await run('sky.invoke("settings").then(p=>p.provider)'),
       "here",
     );
-    await run("media=async()=>" + JSON.stringify(testPicture) + ";0");
     await run(
-      'sky.send("command","What colors do you see on my screen from left to right?")',
+      "globalThis.frameCount=0;media=async()=>{frameCount++;return " +
+        JSON.stringify(testPicture) +
+        "};0",
     );
+    const began = Date.now();
+    await run('sky.send("command",' + JSON.stringify(question) + ")");
+    if (resume) {
+      for (let step = 0; step < 125 && !(await run('mode==="paused"')); step++)
+        await wait(80);
+      assert.equal(
+        await run('mode==="paused" && !$("carry").hidden && frameCount===0'),
+        true,
+        "Pause during cold start",
+      );
+      interrupt = false;
+      cold.resolve();
+      await run('$("carry").click()');
+      console.log("Resumed before first capture");
+    }
     for (let i = 0; i < 600; i++) {
       await wait(150);
+      if (i % 40 === 0)
+        console.log(
+          "Elapsed",
+          Date.now() - began,
+          "ms",
+          await run('({mode,voice,busy,frameCount,paused:!$("carry").hidden})'),
+          "generations",
+          generations,
+        );
+      if (await run('mode==="paused"'))
+        throw Error("Input takeover during the model request.");
       const text = await run('$("sheet").innerText');
       if (/(?:красн|red)[\s\S]*?(?:син|blue)/i.test(text)) {
+        assert.equal(await run("frameCount"), 1);
+        assert.equal(generations, 1);
+        console.log("One synthetic frame. Elapsed", Date.now() - began, "ms.");
         console.log(
           "The local model answered the bar in the correct colour order.",
         );

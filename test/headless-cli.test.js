@@ -142,6 +142,27 @@ test("built-in commands run without any provider configured", async () => {
   assert.deepEqual(unknown.acts, []);
 });
 
+test("a detected custom gateway with no model does not disable built-in CLI commands", async () => {
+  const env = { OPENSKY_CUSTOM_BASE_URL: "http://localhost:1/v1" };
+  const builtIn = harness({ argv: ["scroll", "down"], env, table: providers });
+  assert.equal(await builtIn.code, 0);
+  assert.deepEqual(builtIn.acts, [[{ action: "scroll", dy: 600 }]]);
+  const mixed = harness({
+    stdin: "scroll down\ndescribe this screen\n",
+    env,
+    table: providers,
+  });
+  assert.equal(await mixed.code, 2);
+  assert.deepEqual(mixed.acts, [[{ action: "scroll", dy: 600 }]]);
+  assert.match(mixed.stderr(), /Pass --model/);
+  const explicit = harness({
+    argv: ["--provider", "custom", "scroll", "down"],
+    env,
+    table: providers,
+  });
+  assert.equal(await explicit.code, 2);
+  assert.deepEqual(explicit.acts, []);
+});
 test("help goes to stdout and exits 0", async () => {
   const run = harness({ argv: ["--help"] });
   assert.equal(await run.code, 0);
@@ -230,6 +251,26 @@ test("a failed request exits 1 with the message on stderr", async () => {
   assert.equal(run.stderr(), "Check your Fake API key.\n");
 });
 
+test("--json emits a single error before a session exists, including unknown providers", async () => {
+  for (const [args, expected, code] of [
+    [["--provider", "nonexistent", "label Example"], /Unknown provider/, 2],
+    [["--not-an-option"], /option/i, 2],
+    [["--provider", "fake", "test"], /No display/, 1],
+  ]) {
+    const run = harness({
+      argv: ["--json", ...args],
+      createRunner() {
+        throw Error("No display");
+      },
+    });
+    assert.equal(await run.code, code);
+    const error = JSON.parse(run.stdout());
+    assert.equal(error.type, "error");
+    assert.match(error.message, expected);
+    assert.equal(run.stderr(), "");
+    assert.deepEqual(run.acts, []);
+  }
+});
 test("--json reports errors as events", async () => {
   const run = harness({
     argv: ["--json", "anything"],
@@ -301,6 +342,22 @@ test("a built-in command runs without the model", async () => {
   assert.equal(run.stdout(), "Executed\n");
 });
 
+test("type preserves its literal trailing whitespace in arguments and piped lines", async () => {
+  const phrase = "type  sample  ";
+  assert.equal(parse([phrase]).request, phrase);
+  for (const options of [
+    { argv: [phrase] },
+    { stdin: "  " + phrase + "\r\n" },
+    { argv: ["type", " sample  "] },
+  ]) {
+    const run = harness({ ...options, ask: assert.fail });
+    assert.equal(await run.code, 0);
+    assert.deepEqual(run.acts, [[{ action: "type", text: " sample  " }]]);
+    assert.equal(run.clients.length, 0);
+  }
+  assert.equal(parse(["   "]).request, "");
+  assert.equal(parse(["  which one?  "]).request, "which one?");
+});
 test("workflow and number requests never reach the model", async () => {
   const reserved = [
     "run workflow find-text with sample",
@@ -310,6 +367,7 @@ test("workflow and number requests never reach the model", async () => {
     "hide the numbers",
     "click 2",
     "click number banana",
+    "Нажми кнопку ОК",
     "click 99",
   ];
   const captures = [];

@@ -87,6 +87,31 @@ function loadBar(options = {}) {
       },
     },
     AudioContext: class {
+      currentTime = 1;
+      createBuffer(channels, length, rate) {
+        const samples = new Float32Array(length);
+        return {
+          channels,
+          rate,
+          duration: length / rate,
+          samples,
+          getChannelData: () => samples,
+        };
+      }
+      createBufferSource() {
+        const source = {
+          connect: (destination) => assert.equal(destination, this.destination),
+          start(start) {
+            this.startTime = start;
+          },
+          stop() {
+            this.stopped = true;
+          },
+          disconnect() {},
+        };
+        options.played?.push(source);
+        return source;
+      }
       audioWorklet = { addModule: async () => {} };
       destination = {};
       createMediaStreamSource() {
@@ -130,6 +155,7 @@ function loadBar(options = {}) {
   };
   const source = fs.readFileSync(path.join(__dirname, "../app/bar.js"), "utf8");
   vm.runInNewContext(source, sandbox, { filename: "bar.js" });
+  if (options.windows) vm.runInContext('prefs={platform:"win32"}', sandbox);
   const text = (node) =>
     typeof node === "string"
       ? node
@@ -138,6 +164,11 @@ function loadBar(options = {}) {
     get,
     sent,
     processors,
+    setPreferences: (preferences) => {
+      sandbox.testPrefs = preferences;
+      vm.runInContext("prefs=testPrefs", sandbox);
+    },
+    returned: () => vm.runInContext("resumeChoice()", sandbox),
     text: (id) => text(get(id)),
     // The two buttons under a message.
     buttons: () => get("sheet").children.at(-1).children,
@@ -147,6 +178,97 @@ function loadBar(options = {}) {
   };
 }
 
+test("settings and replies use the new work area even before Chromium refreshes screen.availHeight", () => {
+  const bar = loadBar();
+  assert.equal(bar.get("settings").style.maxHeight, "876px");
+  bar.ui("room", 320);
+  assert.equal(bar.get("settings").style.maxHeight, "296px");
+  assert.equal(bar.get("sheet").style.maxHeight, "254px");
+  bar.ui("room", 1040);
+  assert.equal(bar.get("settings").style.maxHeight, "1016px");
+  assert.equal(bar.get("sheet").style.maxHeight, "974px");
+});
+test("returning from model selection starts one visible local session only when permitted", async (t) => {
+  for (const reason of [
+    "allowed",
+    "stop",
+    "typing",
+    "disabled",
+    "live",
+    "notice",
+    "hidden",
+  ]) {
+    const calls = [];
+    const bar = loadBar({
+      invoke: async (...args) => {
+        calls.push(args);
+      },
+    });
+    bar.setPreferences({
+      autoListen: reason !== "disabled",
+      onboarded: true,
+      configured: true,
+      platform: "win32",
+      voice: true,
+      hears: reason === "live" ? "ai" : "here",
+      permissions: { mic: "ready" },
+    });
+    bar.get("settings").hidden = false;
+    await bar.ui("modelChosen", 123);
+    assert.deepEqual(calls, []);
+    if (reason === "typing") bar.get("prompt").value = "writing";
+    if (reason === "stop") await bar.ui("reset");
+    if (reason === "notice") bar.get("sheet").hidden = false;
+    if (reason !== "hidden") bar.get("settings").hidden = true;
+    await bar.returned();
+    await bar.returned();
+    assert.deepEqual(
+      calls,
+      reason === "allowed" ? [["voice", true, undefined, 123]] : [],
+      reason,
+    );
+  }
+});
+test("Live reply PCM is bounded and stopped on review, interruption and mic loss", async (t) => {
+  const played = [];
+  const { submit, ui, processors, sent } = loadBar({ played });
+  const bytes = new Uint8Array(48000);
+  bytes.set([0, 128, 255, 127]);
+  t.after(() => ui("reset"));
+  await ui("play", bytes);
+  await submit();
+  await ui("play", bytes);
+  processors[0].port.onmessage({ data: new ArrayBuffer(960) });
+  await ui("play", new Uint8Array(7));
+  await ui("play", new Uint8Array(96002));
+  await ui("play", bytes);
+  await ui("play", bytes);
+  assert.equal(played.length, 2);
+  assert.equal(played[0].buffer.channels, 1);
+  assert.equal(played[0].buffer.rate, 24000);
+  assert.equal(played[0].buffer.samples[0], -1);
+  assert.equal(played[0].buffer.samples[1], 32767 / 32768);
+  assert.equal(played[1].startTime, played[0].startTime + 1);
+  for (let i = 0; i < 30; i++) await ui("play", bytes);
+  assert.ok(played.length <= 6);
+  const total = played.length;
+  await ui("review", true);
+  await ui("play", bytes);
+  assert.equal(played.length, total);
+  assert.ok(played.every((s) => s.stopped));
+  await ui("review", false);
+  await ui("play", bytes);
+  await ui("play", null);
+  assert.equal(played.at(-1).stopped, true);
+  await ui("play", bytes);
+  processors[0].onprocessorerror();
+  assert.equal(played.length, total + 2);
+  assert.ok(played.every((s) => s.stopped));
+  assert.deepEqual(
+    sent.map((s) => s[0]),
+    ["audio", "stop"],
+  );
+});
 test("leaving an update notice settles just that check, once", async () => {
   const { ui, sent, key, buttons, submit, get } = loadBar();
   const notice = (id) =>
@@ -214,6 +336,18 @@ test("a typed draft survives a voice session and submits as typed", async () => 
   assert.equal(get("prompt").value, "");
 });
 
+test("Windows points remote viewers to the protected local review without any approval action on the bar", async () => {
+  const { get, ui, sent } = loadBar({ windows: true });
+  await ui("busy", true);
+  await ui("review", true);
+  assert.equal(get("words").textContent, "Review on this PC");
+  assert.match(get("words").title, /hidden.*stream/i);
+  assert.equal(get("stop").hidden, false);
+  assert.equal(get("carry").hidden, true);
+  assert.deepEqual(sent, []);
+  await ui("review", false);
+  assert.equal(get("words").title, "");
+});
 test("the bar waits while a question is open, whatever else arrives", async () => {
   const { get, ui, sent } = loadBar();
   await ui("busy", true);

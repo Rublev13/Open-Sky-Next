@@ -2,7 +2,37 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { local, validate, tool } = require("../app/commands");
-const { openWindowsApp } = require("../app/windows-apps");
+const { openWindowsApp, systemProgram } = require("../app/windows-apps");
+
+test("built-in Windows programs use absolute system locations without PATH lookup", () => {
+  assert.equal(
+    systemProgram("calc.exe", "D:\\Windows"),
+    "D:\\Windows\\System32\\calc.exe",
+  );
+  assert.equal(
+    systemProgram("notepad.exe", "D:\\Windows"),
+    "D:\\Windows\\System32\\notepad.exe",
+  );
+  assert.equal(
+    systemProgram("explorer.exe", "D:\\Windows"),
+    "D:\\Windows\\explorer.exe",
+  );
+  for (const name of [
+    "cmd.exe",
+    "chrome.exe",
+    "C:\\temp\\calc.exe",
+    "..\\calc.exe",
+    "calc.exe /?",
+  ])
+    assert.throws(() => systemProgram(name), /Unsupported/);
+  for (const dir of [
+    "..\\Windows",
+    "C:\\test\\..\\Windows",
+    "\\\\server\\share",
+    "D:relative",
+  ])
+    assert.throws(() => systemProgram("calc.exe", dir), /directory/);
+});
 
 test("only Windows advertises and accepts these installed apps", () => {
   const names =
@@ -17,6 +47,12 @@ test("only Windows advertises and accepts these installed apps", () => {
     ["Microsoft Teams", "teams"],
     ["VS Code", "vscode"],
     ["Visual Studio Code", "vscode"],
+    ["Brave Browser", "brave"],
+    ["Microsoft PowerPoint", "powerpoint"],
+    ["Task Manager", "taskmanager"],
+    ["Telegram Desktop", "telegram"],
+    ["Microsoft Paint", "paint"],
+    ["Steam", "steam"],
   ]) {
     const input = "Open up my " + label + " app";
     const step = { action: "open", text: name };
@@ -32,9 +68,41 @@ test("only Windows advertises and accepts these installed apps", () => {
   }
 });
 
+test("Windows Settings and localised app names map only to existing Windows launchers", () => {
+  for (const [name, id] of [
+    ["Windows Settings", "settings"],
+    ["Windows Calculator", "calculator"],
+    ["Microsoft Calculator", "calculator"],
+    ["Windows Notepad", "notepad"],
+    ["Windows Explorer", "files"],
+    ["Windows Security Settings", ""],
+    ["Параметры Windows", "settings"],
+    ["Параметры Виндовс", "settings"],
+    ["Настройки Виндоус", "settings"],
+    ["Окно параметров", "settings"],
+    ["Калькулятор Windows", "calculator"],
+    ["Гугл Хром", "chrome"],
+    ["Калькулятор", "calculator"],
+    ["Блокнот", "notepad"],
+    ["Калькулятор /?", ""],
+    ["ms-settings:colors", ""],
+    ["Windows Settings and change colors", ""],
+  ]) {
+    const text = (/^[a-z]/i.test(name) ? "Open " : "Открой ") + name;
+    const expected = id ? { action: "open", text: id } : undefined;
+    assert.deepEqual(local(text, "auto", "win32"), expected, name);
+    if (process.platform === "win32") {
+      const step = { action: "open", text: name };
+      if (id) assert.deepEqual(validate([step]), [expected], name);
+      else assert.throws(() => validate([step]), /Unsupported app/);
+    }
+  }
+});
 test("paths, extra arguments and Store IDs cannot become launch commands", async () => {
   for (const text of [
     "word /m",
+    "brave --incognito",
+    "steam://run/123",
     "edge https://example.org",
     "word and type hello",
     "excel.exe",
@@ -59,6 +127,7 @@ const env = {
   ProgramFiles: "C:\\Program Files",
   "ProgramFiles(x86)": "C:\\Program Files (x86)",
   LOCALAPPDATA: "D:\\Profile",
+  APPDATA: "D:\\Roaming",
   SystemRoot: "C:\\Windows",
   PATH: "C:\\Other",
 };
@@ -85,6 +154,18 @@ test("Edge, Office and VS Code use fixed executable paths with no arguments", as
     ],
     ["excel", "C:\\Program Files (x86)\\Microsoft Office\\Office16\\EXCEL.EXE"],
     ["vscode", "D:\\Profile\\Programs\\Microsoft VS Code\\Code.exe"],
+    ["steam", "C:\\Program Files (x86)\\Steam\\steam.exe"],
+    [
+      "powerpoint",
+      "C:\\Program Files\\Microsoft Office\\root\\Office16\\POWERPNT.EXE",
+    ],
+    ["taskmanager", "C:\\Windows\\System32\\Taskmgr.exe"],
+    ["paint", "C:\\Windows\\System32\\mspaint.exe"],
+    ["telegram", "D:\\Roaming\\Telegram Desktop\\Telegram.exe"],
+    [
+      "brave",
+      "D:\\Profile\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+    ],
   ])
     await openWindowsApp(name, {
       env,

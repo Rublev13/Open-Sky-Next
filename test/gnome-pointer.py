@@ -9,6 +9,28 @@ with patch.dict("sys.modules", {"gi": gi, "gi.repository": gi.repository}):
     portal = runpy.run_path(str(Path(__file__).parents[1] / "app/gnome-portal.py"))
 
 
+class SelectionTest(unittest.TestCase):
+    def test_require_control_and_one_monitor(self):
+        bounds = {"position": (-1280, 144), "size": (1280, 720), "source_type": 1}
+        stream = (7, bounds)
+        select = portal["selected_monitor"]
+        self.assertEqual(select({"devices": 3, "streams": [stream]}), stream)
+        for malformed in (1, "x", [[]], [(1,)], [("id", bounds)], [(7, None)],
+                          [(0, bounds)], [(7, dict(bounds, position=(0,)))],
+                          [(7, dict(bounds, position=("x", 10)))]):
+            with self.assertRaises(RuntimeError):
+                select({"devices": 3, "streams": malformed})
+        for devices in (0, 1, 2):
+            with self.assertRaisesRegex(RuntimeError, "Remote Interaction"):
+                select({"devices": devices, "streams": [stream]})
+        for streams in ([], [stream, stream], [(7, dict(bounds, source_type=2))]):
+            with self.assertRaisesRegex(RuntimeError, "one display"):
+                select({"devices": 3, "streams": streams})
+        for size in (None, (0, 3), ("120", 800), (12, -1), (64, 32, 2)):
+            with self.assertRaisesRegex(RuntimeError, "display size"):
+                select({"devices": 3, "streams": [(7, {"size": size})]})
+
+
 class FrameTest(unittest.TestCase):
     def setUp(self):
         self.desktop = object.__new__(portal["Desktop"])
@@ -81,6 +103,22 @@ class PointerTest(unittest.TestCase):
         self.done.assert_called_once()
         self.desktop.click(self.request)
         self.assertEqual(self.desktop.notify.call_count, 2)
+
+    def test_fractional_negative_display_uses_stream_local_logical_coordinates(self):
+        d = self.desktop
+        d.origin, d.size = (-1280, 144), (1280, 720)
+        d.move({"x": -640, "y": 504})
+        self.assertEqual(d.notify.call_args.args[-2:], (640, 360))
+        frame = Mock()
+        frame.get_caps().get_structure().get_value.side_effect = {"width": 1920, "height": 1080}.get
+        portal["GstVideo"].buffer_get_video_region_of_interest_meta_id.return_value = Mock(x=960, y=540)
+        d.update(frame, 2.1)
+        self.assertTrue(d.confirmed((-640, 504)))
+        d.notify.reset_mock()
+        for x, y in [(0, 145), (-1281, 145), (-1, 864), (-1, 143)]:
+            with self.assertRaises(RuntimeError):
+                d.move({"x": x, "y": y})
+        d.notify.assert_not_called()
 
     def test_no_metadata(self):
         self.sample(None, 2.1)

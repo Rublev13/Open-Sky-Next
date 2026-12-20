@@ -43,6 +43,42 @@ function setup(Client, recognize, partial) {
   return { client, input, actions, signals, errors };
 }
 
+test("the longer pause option holds even a complete opening clause and accepts the corrected command", async () => {
+  const { client, input, actions, signals, errors } = setup(LocalVision, (n) =>
+    n === 1 ? "Open Chrome." : "Open calculator.",
+  );
+  client.speech.waitLonger();
+  input(30);
+  await tick();
+  assert.equal(signals.length, 1);
+  assert.deepEqual(actions, []);
+  input(12, true);
+  assert.ok(signals[0].aborted);
+  input(34);
+  await tick();
+  assert.deepEqual(actions, []);
+  input(1);
+  await tick();
+  assert.deepEqual(actions, [{ action: "open", text: "calculator" }]);
+  assert.deepEqual(errors, []);
+});
+test("a longer sentence can continue after 1.5 seconds and Stop drops unfinished speech", async () => {
+  const { client, input, actions, signals } = setup(
+    LocalVision,
+    () => "I am thinking",
+  );
+  client.speech.waitLonger();
+  input(75);
+  await tick();
+  assert.equal(client.speech.active, true);
+  input(15, true);
+  client.interrupt();
+  assert.ok(signals[0].aborted);
+  input(95);
+  await tick();
+  assert.deepEqual(actions, []);
+  assert.equal(client.speech.active, false);
+});
 for (const Client of [LocalVision, Vercel, CustomGateway]) {
   test(
     Client.name +

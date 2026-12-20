@@ -1,6 +1,6 @@
 const { Worker } = require("node:worker_threads");
 
-function macAdapter() {
+function macAdapter(ownWindows) {
   let worker;
   function close() {
     const old = worker;
@@ -14,6 +14,9 @@ function macAdapter() {
   function invoke(method, { signal, check, ...target }) {
     if (signal.aborted || (!worker && !["snapshot", "focus"].includes(method)))
       return null;
+    // Enumerate BrowserWindows on the main thread. A system-wide AX query
+    // inside one could call this process's AppKit from a background worker.
+    if (method !== "focus") target.excluded = ownWindows();
     if (!worker) {
       worker = new Worker(require.resolve("./worker"), {
         env: {},
@@ -101,10 +104,14 @@ class Access {
   }
 }
 
-function platformAccess() {
+function platformAccess(ownWindows) {
   switch (process.platform) {
     case "darwin":
-      return new Access(macAdapter(), undefined, new Access(macAdapter(), 600));
+      return new Access(
+        macAdapter(ownWindows),
+        undefined,
+        new Access(macAdapter(ownWindows), 600),
+      );
     case "win32":
       return new Access(
         require("./windows"),

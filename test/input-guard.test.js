@@ -16,6 +16,22 @@ const {
 
 const point = (x, y = 0) => ({ x, y });
 
+test("reserved Windows virtual key states are not actual keyboard activity", () => {
+  const noise = new Set([
+    0x0a, 0x0b, 0x0e, 0x0f, 0x5e, 0x88, 0x8f, 0x97, 0x9f, 0xb8, 0xb9, 0xc1,
+    0xc2,
+  ]);
+  const read = (key) => (noise.has(key) ? -32768 : 0);
+  assert.equal(windowsTyping(read), false);
+  for (const key of [
+    0x0d, 0x1b, 0x20, 0x87, 0x90, 0xa0, 0xb7, 0xba, 0xc0, 0xdb, 0xdf, 0xe2,
+  ]) {
+    noise.add(key);
+    assert.equal(windowsTyping(read), true);
+    noise.delete(key);
+  }
+});
+
 test("Windows gamepad state cannot masquerade as typing or mask real keys", () => {
   const held = new Set();
   const state = (vk) => (held.has(vk) ? -32768 : 0);

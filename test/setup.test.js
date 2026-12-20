@@ -97,7 +97,8 @@ test("changing the shortcut keeps the old one until the new one works", async ()
 });
 
 // Exercise the real Settings buttons and key listener with a fake keyboard.
-async function shortcutPage() {
+async function shortcutPage(platform = "win32") {
+  const tips = [];
   const keys = keyboard();
   const hotkey = new Hotkey(keys, () => {}, { platform: "win32" });
   await hotkey.start("Control+Space");
@@ -117,12 +118,15 @@ async function shortcutPage() {
       addEventListener: (name, fn) => listeners.set(name, fn),
       removeEventListener: (name) => listeners.delete(name),
     },
-    prefs: { platform: "win32", shortcutKeys: ["Ctrl", "Space"] },
+    prefs: { platform, shortcutKeys: ["Ctrl", "Space"] },
     panel: node,
     input: node,
     $: () => node,
     h: () => node,
-    tip: () => node,
+    tip: (text) => {
+      tips.push(text);
+      return node;
+    },
     caps: () => node,
     two: () => node,
     btn: (_, label, fn) => (buttons[label] = fn),
@@ -130,6 +134,8 @@ async function shortcutPage() {
     tr,
     refresh() {},
     closeSheet() {},
+    queueMicrotask,
+    resumeChoice() {},
     fail: assert.fail,
     sky: {
       async invoke(channel, action, value) {
@@ -148,15 +154,27 @@ async function shortcutPage() {
     page,
   );
   page.openSettings("shortcut");
-  const press = (code) =>
+  const press = (code, modifiers = { altKey: true }) =>
     listeners.get("keydown")({
       code,
-      altKey: true,
+      ...modifiers,
       preventDefault() {},
       stopPropagation() {},
     });
-  return { buttons, press, keys, actions, listeners };
+  return { buttons, press, keys, actions, listeners, tips };
 }
+test("rejected shortcuts name keys available on the current system", async () => {
+  for (const platform of ["win32", "linux", "darwin"]) {
+    const { buttons, press, tips } = await shortcutPage(platform);
+    await buttons.Change();
+    await press("KeyA", { shiftKey: true });
+    assert.ok(buttons["Try again"]);
+    assert.match(
+      tips.at(-1),
+      platform === "darwin" ? /Control, Option or Command/ : /Ctrl or Alt/,
+    );
+  }
+});
 test("leaving shortcut recording resumes the old keys without saving", async () => {
   for (const exit of ["Back", "Cancel", "Escape", "Close"]) {
     const { buttons, press, keys, actions, listeners } = await shortcutPage();

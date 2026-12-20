@@ -37,6 +37,7 @@ class BarBounds {
   }
 
   place(area, current, size = compact, display) {
+    this.availableHeight = area.height;
     const within = (value, low, high) =>
       Math.min(high, Math.max(low, Math.ceil(value)));
     const width = within(size.width, 180, Math.min(area.width, 480));

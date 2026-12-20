@@ -45,7 +45,11 @@ const {
   whisperLanguage,
 } = require("./languages");
 const { LocalCommands, folders, programs, validate } = require("./commands");
-const { windowsApps, openWindowsApp } = require("./windows-apps");
+const {
+  windowsApps,
+  openWindowsApp,
+  systemProgram,
+} = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
@@ -61,6 +65,11 @@ const {
   WhisperUnavailable,
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
+const {
+  GigaAM,
+  selected: selectGiga,
+  supports: supportsGiga,
+} = require("./gigaam");
 const { Subscription, Server } = require("./codex");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
@@ -83,6 +92,13 @@ const {
 const { setOption } = require("./options");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
+const { stopPhrase, listeningNote } = require("./voice-turn");
+const {
+  windowCommand,
+  WindowCommands,
+  windowMessage,
+} = require("./window-command");
+const { calculate } = require("./calculator");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
 const { useConnectorFolder, installConnector } = require("./connector");
@@ -90,7 +106,7 @@ const codex = require("./codex");
 const { OnDevice } = require("./on-device");
 const { Setup } = require("./setup-window");
 const { Presence } = require("./presence");
-const { normalizeBaseUrl } = require("./gateway-url");
+const { normalizeBaseUrl, isLoopback } = require("./gateway-url");
 const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
 const {
@@ -117,11 +133,16 @@ const {
   keepFront,
   settledWindow,
 } = require("./controls/front");
-const { Numbers, numberCommand } = require("./controls/numbers");
+const { Numbers, numberCommand, showNumbers } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
 const { pointTarget } = require("./controls/map");
 const { closeLabelWorker } = require("./pointing");
-const { isWorkflow, managesWorkflows, workflow } = require("./workflows");
+const {
+  isWorkflow,
+  managesWorkflows,
+  readsWorkflow,
+  workflow,
+} = require("./workflows");
 const {
   approve,
   patchMatches,
@@ -129,8 +150,13 @@ const {
   reviewCount,
 } = require("./controls/review");
 const { paste } = require("./paste");
-const { portalDisplay, portalSource } = require("./gnome");
+const { portalDisplay, portalSource, gnomeWindow } = require("./gnome");
 const { createShare, WorkScreen, screenPoint } = require("./share");
+const {
+  screenCommand,
+  resolveScreen,
+  screenMessage,
+} = require("./screen-command");
 const { Login, LOGIN_FLAG } = require("./login");
 const {
   pointerMode,
@@ -142,6 +168,9 @@ const {
 } = require("./input-guard");
 const { language, translate } = require("./i18n");
 let locale = "en";
+const useGiga = (config, language) => selectGiga(config, language, locale);
+const replyLanguage = () =>
+  languageCode(config.language) === "auto" ? locale : config.language;
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
 const provider = () =>
@@ -193,6 +222,30 @@ function setupHandler(name, fn) {
   if (!waylandOnly) ipcMain.handle(name, fn);
 }
 const shortcuts = new LocalCommands();
+const windowCommands = new WindowCommands(() =>
+  require("./windows-state").native(),
+);
+// “Open Calculator” followed immediately by an expression is a single
+// interaction. Only the next request can use the blank foreground window.
+// Never switch windows or start a second Calculator for an implicit request.
+let calculatorUntil = 0;
+function localMath(text) {
+  const recent = calculatorUntil > performance.now();
+  calculatorUntil = 0;
+  const math = calculate(text, config.language);
+  if (recent && math?.expression && !math.inCalculator)
+    return { ...math, inCalculator: true, foregroundOnly: true };
+  return math;
+}
+function localWindow(text) {
+  const command = windowCommand(
+    text,
+    languageCode(config.language),
+    process.platform,
+  );
+  if (!command) windowCommands.clear();
+  return command;
+}
 // Keep overlay bounds and input transparency under XWayland. Hyprland handles
 // actual input and capture, including native Wayland clients.
 // GNOME does the same through its desktop portal.
@@ -224,6 +277,7 @@ let bar,
   stopActiveWatch;
 // A custom port means someone runs their own speech server.
 let whisper = null;
+let gigaam;
 const packagedPrograms = (name) =>
   app.isPackaged
     ? path.join(process.resourcesPath, name)
@@ -237,10 +291,18 @@ function packagedWhisper() {
   if (linux || process.env.OPENSKY_WHISPER_PORT) return;
   const server = new WhisperServer(packagedPrograms("whisper"));
   server.incomplete = !server.available();
-  // From source, people may not have built it. An installed app always has it.
-  if (server.incomplete && !app.isPackaged) return;
-  whisper = server;
-  usePackagedWhisper(server);
+  if (process.platform === "win32" && process.arch === "x64") {
+    const engine = new GigaAM(packagedPrograms("gigaam"));
+    engine.incomplete = !engine.available();
+    if (!engine.incomplete || app.isPackaged || config.gigaam === true)
+      gigaam = engine;
+  }
+  // From source either helper may be built separately. Installed copies
+  // report missing files instead of sending speech to an unrelated server.
+  if (!server.incomplete || app.isPackaged) whisper = server;
+  usePackagedWhisper(whisper, (language) =>
+    gigaam && useGiga(config, language) ? gigaam : null,
+  );
 }
 let config = {},
   configPath,
@@ -324,7 +386,14 @@ const shared = () => {
 };
 const apiKey = () => readKey(provider(), config, safeStorage, providerEnv);
 const guard = new Guard({
-  access: platformAccess(),
+  access: platformAccess(() => {
+    // On Mac even the transparent pointer panel covers a whole display.
+    // Remove it before enumerating our visible windows for AX hit testing.
+    if (pointing) clearOverlay();
+    return BrowserWindow.getAllWindows()
+      .filter((win) => !win.isDestroyed() && win.isVisible())
+      .map((win) => win.getBounds());
+  }),
   multiple,
   bounds: () => {
     if (
@@ -346,7 +415,8 @@ const guard = new Guard({
     let keyboard = false,
       clicked = false,
       touched = false;
-    const spoken = await canHearAnswer(proposal.signal);
+    // A reply from the speakers must never count as a spoken confirmation.
+    const spoken = !live?.play && (await canHearAnswer(proposal.signal));
     const front = mac ? keepFront({ read: frontApp, delay }) : null;
     let allowed;
     try {
@@ -357,7 +427,7 @@ const guard = new Guard({
           driver.gnome || workScreen.id != null
             ? undefined
             : layout.anchor(shared().workArea),
-        globalKeys: !driver.gnome,
+        globalKeys: !driver.gnome && driver.approvalKeys !== false,
         listen: spoken ? listenForAnswer : undefined,
         onEnd: (why, question) => {
           answered = { why, question, effect: proposal.kind };
@@ -452,11 +522,12 @@ const numbers = new Numbers({
 let numberedEpoch;
 async function navigate(command) {
   shortcuts.reset();
-  if (command === "show" && voice && !live?.speech?.recognize)
+  if (showNumbers(command) && voice && !live?.speech?.recognize)
     return tr("Stop live sharing before showing numbers.");
   const token = (numberedEpoch = epoch);
   try {
-    if (command === "show" || Number.isInteger(command)) visibility.park();
+    if (showNumbers(command) || Number.isInteger(command) || command?.button)
+      visibility.park();
     return tr(await numbers.run(command));
   } finally {
     if (numberedEpoch === token) numberedEpoch = undefined;
@@ -574,6 +645,65 @@ function write(next) {
   config = next;
 }
 // The text of a setting's window never decides more than that setting.
+// A direct keyboard or locally transcribed command can change the screen
+// without a trip to Settings. Never expose this to a model or workflow.
+async function switchScreen(query) {
+  calculatorUntil = 0;
+  const screens = workScreen.options(true);
+  const selected = resolveScreen(query, screens);
+  const message = screenMessage(
+    selected,
+    screens.indexOf(selected),
+    replyLanguage(),
+  );
+  numbers.clear();
+  shortcuts.reset();
+  request = "";
+  acted = false;
+  clearTimeout(idleTimer);
+  if (live) live.interrupt();
+  else cancel();
+  if (!selected) return finish(message, "note");
+  const token = epoch;
+  try {
+    if (!selected.selected) {
+      // Discard the old context before admitting any frame from a new
+      // display. Keep the existing microphone and its explicit Stop.
+      sharing.end();
+      ui("release");
+      live?.close();
+      live = null;
+      workScreen.choose(selected.id);
+      refreshSettings();
+      if (voice) {
+        const client = connect(true);
+        await client.voiceReady?.();
+        if (token !== epoch || live !== client) return;
+      }
+    }
+    const display = workScreen.display();
+    if (display.id !== selected.id) throw Error("Display changed. Ask again.");
+    if (display.workArea) {
+      placeBar(
+        bar,
+        layout.place(display.workArea, null, layout.last || compact, display),
+        screen,
+        driver,
+      );
+      sendRoom();
+    }
+    if (query.describe) {
+      request =
+        replyLanguage() === "ru"
+          ? "Что видно на экране?"
+          : "What is visible on the screen?";
+      return run(request);
+    }
+    finish(message, "note");
+  } catch (error) {
+    if (token === epoch) stop(error.message);
+  }
+}
 function change(name, value) {
   if (!linux && name === "workScreen") {
     workScreen.choose(value);
@@ -591,7 +721,17 @@ function change(name, value) {
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
-    ["language", "preferences", "speed", "localVoice", "voice"].includes(name)
+    [
+      "language",
+      "preferences",
+      "speed",
+      "localVoice",
+      "voice",
+      "gigaam",
+      "longPauses",
+      "playVoice",
+      "disableThinking",
+    ].includes(name)
   )
     stop();
   refreshSettings();
@@ -622,6 +762,7 @@ function settings() {
     locale,
     credentials: credentials(config, providerEnv),
     customBaseUrl: config.customBaseUrl || "",
+    disableThinking: config.disableThinking === true,
     // Who turns speech into text: this computer or the AI itself.
     hears: hearsDirectly() ? "ai" : "here",
     language: languageCode(config.language),
@@ -644,11 +785,15 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
+    longPauses: !!config.longPauses,
+    playVoice: config.playVoice === true,
     autoListen: listensOnOpen(config, {
-      voiceHere: !!whisper,
+      voiceHere: !!whisper || (!!gigaam && useGiga(config)),
       direct: hearsDirectly(),
     }),
-    packagedVoice: !!whisper,
+    packagedVoice: !!whisper || (!!gigaam && useGiga(config)),
+    hasGigaAM: !!gigaam && supportsGiga(languageCode(config.language)),
+    gigaam: !!gigaam && useGiga(config),
     onboarded: !!config.onboarded,
     setupStep: config.setupStep || "",
     platform: process.platform,
@@ -700,7 +845,21 @@ handle("openLink", (address) => {
     throw Error("Open Sky Next only opens secure web addresses.");
   return shell.openExternal(url.href);
 });
-handle("openSetup", (step) => setup.open(step));
+handle("openSetup", (step) => {
+  if (step === "voice") {
+    if (
+      !config.onboarded ||
+      config.voice === false ||
+      busy ||
+      voice ||
+      reviewing() ||
+      setup.active
+    )
+      return;
+    stop();
+  }
+  setup.open(step);
+});
 // Setup reports where it is. Once somebody reaches the practice, Opensky is
 // ready to use, so closing the window there doesn't start it over next time.
 const onboard = (next) => ({
@@ -709,6 +868,7 @@ const onboard = (next) => ({
   reviewMode: next.reviewMode || reviewMode(),
 });
 function remember(step) {
+  if (config.onboarded && step === "voice") return;
   const next = setOption(config, "setupStep", step);
   write(["practice", "ready"].includes(step) ? onboard(next) : next);
   presence?.refresh();
@@ -722,7 +882,8 @@ handle("setup", async (action, value) => {
   if (action === "listen") {
     if (!whisperLanguage(config.language)) throw Error("Typing only.");
     return setup.startTrial(
-      (signal) => ready("whisper", fetch, signal),
+      (signal) =>
+        ready("whisper", fetch, signal, languageCode(config.language)),
       (trialId) => {
         bar.showInactive();
         ui("listen", trialId);
@@ -744,7 +905,7 @@ handle("setup", async (action, value) => {
 // ChatGPT's own sign-in program. People who already have one keep it.
 handle("connector", async () => {
   try {
-    return void codex.command();
+    return void codex.command({ requireHost: !linux });
   } catch {
     let last = 0;
     await installConnector({
@@ -837,6 +998,24 @@ handle("connect", async (choice) => {
   chosen = "";
   stop();
   refreshSettings();
+  // Returning to the visible bar from an explicit local model choice should
+  // honor automatic listening. Never start a live audio provider this way.
+  if (
+    process.platform === "win32" &&
+    next.onboarded &&
+    next.reviewMode === before &&
+    next.voice !== false &&
+    next.autoListen !== false &&
+    !hearsDirectly() &&
+    (whisper || (gigaam && useGiga(config))) &&
+    (["here", "chatgpt", "ollama", "studio"].includes(connection) ||
+      (connection === "custom" &&
+        isLoopback(new URL(next.customBaseUrl).hostname))) &&
+    (!same || original.models?.[connection] !== model)
+  ) {
+    afterChoice = { id: ++resumeSequence, epoch };
+    offerListening();
+  }
   // “Never ask” was a choice for the AI they had. Say that it ended.
   if (next.reviewMode !== before)
     end("notice", {
@@ -960,11 +1139,18 @@ handle("testAccess", async () => {
   return state;
 });
 const layout = new BarBounds();
+let sentHeight;
+function sendRoom() {
+  if (sentHeight === layout.availableHeight || !barReady) return;
+  sentHeight = layout.availableHeight;
+  ui("room", sentHeight);
+}
 function position(size) {
   const bounds = bar.getBounds();
   const next = layout.fit(screen, bounds, size);
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     placeBar(bar, next, screen, driver);
+  sendRoom();
   // macOS draws the shadow from the shape of the window's contents.
   if (mac) bar.invalidateShadow();
 }
@@ -1079,6 +1265,46 @@ async function testSharing() {
 // While Opensky waits for the first words, the bar keeps the keyboard, so
 // people can type instead. It hands it back as soon as they speak.
 let holding = false;
+// Windows can keep focus on the bar that *started* a voice session if
+// there was no other foreground window. That is different from returning
+// to it during a task. Never treat this as permission to type or click.
+let retainedFocus, refusedFocus;
+// Typing into an automatically listening Windows bar temporarily releases
+// the microphone. Only submitting that draft can ask for it back. Stop,
+// hiding, a new session or an error invalidates any queued resumption.
+let typedVoice,
+  afterChoice,
+  resumeSequence = 0;
+function offerListening() {
+  if (
+    !afterChoice ||
+    afterChoice.sent ||
+    setup?.active ||
+    !bar ||
+    bar.isDestroyed() ||
+    !bar.isVisible() ||
+    afterChoice.epoch !== epoch ||
+    busy ||
+    voice
+  )
+    return;
+  afterChoice.sent = true;
+  ui("modelChosen", afterChoice.id);
+}
+const continuousClient = (client) =>
+  process.platform === "win32" &&
+  !!client?.speech &&
+  (!!client.speech.recognize || provider() === "chatgpt");
+const continuous = () => voice && continuousClient(live);
+function stillHoldingFocus(observing = false) {
+  return (
+    retainedFocus != null &&
+    (voice || observing) &&
+    bar.isFocused() &&
+    driver.clicks?.() === retainedFocus &&
+    !driver.pressing?.()
+  );
+}
 // When a window gets the keyboard back, the ring around its text box fades in
 // again. The first picture waits for that, or the next one looks different.
 let handedBack = -Infinity;
@@ -1086,21 +1312,26 @@ const rested = () => delay(Math.max(0, handedBack + 250 - performance.now()));
 function handBack() {
   if (!holding || holding === "interrupted") return;
   holding = false;
+  retainedFocus = undefined;
   if (!bar || bar.isDestroyed() || !bar.isFocused()) return;
   handedBack = performance.now();
+  const clicks = process.platform === "win32" ? driver.clicks?.() : null;
   letGo(bar, previous, driver.focus);
+  if (clicks != null && bar.isFocused()) retainedFocus = clicks;
 }
 // People can click the bar between two spoken requests. Nothing is running then,
 // so it isn't a takeover. The bar keeps the keyboard until they speak again. If
 // they typed in it, such as in Settings, it stays there. Their next letters must
 // not end up in another app, so the request pauses instead.
 function barFocused() {
+  retainedFocus = undefined;
   if (voice && !busy && !linux) holding = "clicked";
   // Refocusing during work must pause it. Remember the click for the
   // *next* spoken request only, if the person hasn't started typing.
   if (voice && busy && process.platform === "win32") holding = "interrupted";
 }
 function barTyped({ type }) {
+  if (type === "keyDown") retainedFocus = undefined;
   if (
     type === "keyDown" &&
     (holding === "clicked" || holding === "interrupted")
@@ -1175,6 +1406,8 @@ const sharing = createShare(async () => {
     : null;
 });
 function cancel() {
+  afterChoice = undefined;
+  if (!voice) retainedFocus = undefined;
   // Whisper interrupts at speech onset, before we know the next command.
   guard.reset(numbers.active);
   disarm();
@@ -1182,7 +1415,12 @@ function cancel() {
   ui("cancel");
   if (!numbers.active) clearOverlay();
 }
-function stop(message = "") {
+function stop(message = "", keepWindow = false) {
+  if (!keepWindow) {
+    windowCommands.clear();
+    calculatorUntil = 0;
+  }
+  typedVoice = undefined;
   setup?.stopTrial();
   numbers.clear();
   shortcuts.reset();
@@ -1197,6 +1435,7 @@ function stop(message = "") {
   // Release the OCR pool with the session; a new one is built on demand.
   closeLabelWorker();
   voice = busy = holding = false;
+  retainedFocus = refusedFocus = undefined;
   visibility?.restore();
   presence?.setToolTip("Open Sky Next");
   globalShortcut.unregister("Escape");
@@ -1208,8 +1447,42 @@ function listeningTip() {
     ? tr("Open Sky Next · Sharing screen and microphone")
     : tr("Open Sky Next · Listening");
 }
+// End one turn. Stop and microphone errors have their own path and release
+// the whole session. Never replay a partial batch on the next utterance.
+function recoverTurn(message) {
+  if (!continuous()) return false;
+  calculatorUntil = 0;
+  const reason = originals.get(message) || message;
+  const info = trouble(message, {
+    original: reason,
+    connection: provider(),
+    platform: process.platform,
+    tr,
+  });
+  live.interrupt();
+  shortcuts.reset();
+  numbers.clear();
+  finish(
+    listeningNote(
+      reason,
+      replyLanguage(),
+      info.id === "other" ? null : info.title,
+    ),
+    "note",
+  );
+  return true;
+}
 function finish(message, kind = "done") {
-  if (guard.unverified || guard.unverifiedClick) {
+  if (
+    (continuous() || typedVoice?.submitted) &&
+    (guard.unverified || guard.unverifiedClick)
+  ) {
+    kind = "note";
+    message = listeningNote(
+      guard.lost ? "target changed" : "no visible effect",
+      replyLanguage(),
+    );
+  } else if (guard.unverified || guard.unverifiedClick) {
     kind = "notice";
     // It held the rest back, because the keys would have gone somewhere else.
     message = guard.lost
@@ -1222,12 +1495,17 @@ function finish(message, kind = "done") {
   presence?.setToolTip(voice ? listeningTip() : "Open Sky Next");
   disarm();
   busy = false;
+  if (!voice) retainedFocus = undefined;
   if (holding === "interrupted") holding = "clicked";
   end(kind, message);
   ui("busy", false);
   if (!voice) {
     if (!numbers.active) globalShortcut.unregister("Escape");
     ui("release");
+    if (typedVoice?.submitted && ["done", "reply", "note"].includes(kind)) {
+      typedVoice.id = ++resumeSequence;
+      ui("resumeVoice", { id: typedVoice.id, kind, text: message });
+    }
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       live?.close();
@@ -1278,7 +1556,16 @@ function arm() {
         if (id !== monitor) return;
         if (bar.isDestroyed()) return disarm();
         typing = driver.typing() || typedDuringVoice();
-        if (typing && ownPointer && !bar.isFocused()) {
+        if (
+          typing &&
+          continuous() &&
+          (!bar.isFocused() || stillHoldingFocus())
+        ) {
+          // A held key reserves the keyboard. It should not interrupt
+          // transcription or an answer that needs no desktop input.
+          guard.concurrent = true;
+          typing = false;
+        } else if (typing && ownPointer && !bar.isFocused()) {
           // Keep following the request, but reserve the keyboard for the
           // person until the turn ends, including gaps between keystrokes.
           const separate =
@@ -1300,7 +1587,12 @@ function arm() {
       }
       if (id !== monitor) return;
       if (bar.isDestroyed()) return disarm();
-      if ((!ownPointer && moved(current)) || typing || bar.isFocused()) {
+      if (
+        (!ownPointer && moved(current)) ||
+        typing ||
+        (bar.isFocused() && !stillHoldingFocus(true))
+      ) {
+        if (recoverTurn("Paused · You took control")) return;
         // A local lookup can still be waiting before a client exists.
         if (live) live.interrupt();
         else cancel();
@@ -1401,6 +1693,23 @@ function restPointer() {
   clearTimeout(pointerTimer);
   pointerTimer = setTimeout(clearOverlay, 900);
 }
+// A direct request for a fixed site is separate from the model's list of
+// programs. No address or extra arguments ever come from a transcript.
+const youtube = Symbol("open YouTube");
+function directWebsite(input) {
+  if (process.platform !== "win32") return;
+  const text = input
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, "")
+    .replace(/\s+/g, " ");
+  if (
+    /^(?:open|открой|запусти|otw[oó]rz|uruchom) (?:you ?tube|юту[бп])$/u.test(
+      text,
+    )
+  )
+    return { action: "open", text: "browser", [youtube]: true };
+}
 async function openProgram(name) {
   if (folders.includes(name)) {
     const error = await shell.openPath(app.getPath(name));
@@ -1414,9 +1723,11 @@ async function openProgram(name) {
   if (mac) await promisify(execFile)("/usr/bin/open", ["-a", target]);
   else if (target.endsWith(".exe"))
     await new Promise((resolve, reject) => {
-      const child = require("node:child_process").spawn(target, [], {
+      const file = systemProgram(target);
+      const child = require("node:child_process").spawn(file, [], {
         detached: true,
         stdio: "ignore",
+        shell: false,
       });
       child.once("error", reject);
       child.once("spawn", () => {
@@ -1425,6 +1736,97 @@ async function openProgram(name) {
       });
     });
   else await shell.openExternal(target);
+}
+async function changeWindow(command) {
+  shortcuts.reset();
+  numbers.clear();
+  const ru = replyLanguage() === "ru";
+  if (executing === epoch || reviewing()) return windowMessage("cancelled", ru);
+  if (typedDuringVoice()) guard.concurrent = true;
+  disarm();
+  countInput();
+  const token = (executing = epoch);
+  const { signal } = guard;
+  const clicks = driver.clicks?.(),
+    strokes = driver.strokes?.();
+  const safe = () =>
+    token === epoch &&
+    !reviewing() &&
+    !guard.concurrent &&
+    !driver.typing() &&
+    !driver.pressing?.() &&
+    driver.clicks?.() === clicks &&
+    driver.strokes?.() === strokes &&
+    (!bar.isFocused() || (command.app && stillHoldingFocus()));
+  let result;
+  try {
+    if (
+      refusedFocus &&
+      !command.app &&
+      frontNow() !== refusedFocus.target &&
+      driver.clicks?.() === refusedFocus.clicks
+    )
+      return windowMessage("changed", ru);
+    result = await windowCommands.change(command, {
+      bounds: guard.bounds(),
+      signal,
+      safe,
+      wait: delay,
+    });
+  } catch {
+    result = "unconfirmed";
+  } finally {
+    if (executing === token) executing = undefined;
+  }
+  if (token === epoch) acted = result === command.action;
+  return windowMessage(result, ru);
+}
+async function localCalculation(math) {
+  numbers.clear();
+  shortcuts.reset();
+  if (!math.inCalculator || process.platform !== "win32") return math.text;
+  const { signal } = guard;
+  if (typedDuringVoice()) guard.concurrent = true;
+  disarm();
+  countInput();
+  const clicks = driver.clicks?.(),
+    strokes = driver.strokes?.();
+  const available = () =>
+    !reviewing() &&
+    !guard.concurrent &&
+    !driver.typing() &&
+    !driver.pressing?.() &&
+    driver.clicks?.() === clicks &&
+    driver.strokes?.() === strokes &&
+    (!bar.isFocused() || stillHoldingFocus());
+  let shown = false;
+  try {
+    const {
+      useCalculator,
+      activeCalculatorWindow,
+    } = require("./windows-calculator");
+    shown = await useCalculator(math, {
+      signal,
+      available,
+      bounds: guard.bounds(),
+      review: reviewMode() === "all",
+      foreground: () => activeCalculatorWindow(frontNow()),
+      focus: driver.focus,
+      open: () => runBatch([{ action: "open", text: "calculator" }], true),
+    });
+  } catch {
+    // The local calculation still stands. Never replay a button press.
+  }
+  signal.throwIfAborted();
+  acted = false;
+  if (shown || math.foregroundOnly) return math.text;
+  return (
+    math.text +
+    "\n" +
+    (replyLanguage() === "ru"
+      ? "Результат рассчитан здесь. Не удалось подтвердить его в Калькуляторе."
+      : "Calculated here. I couldn't confirm the result in Calculator.")
+  );
 }
 // Whether opening this app brings back a window that's in front already. On
 // Windows, most apps open another one, and text has to wait for that.
@@ -1460,6 +1862,8 @@ function doing({ action, text }) {
 // Connections report these steps in English. Anything else is a reply that
 // is still being written.
 const steps = {
+  "Loading the local model…": "Loading the local model",
+  "Checking the request…": "Checking the request",
   "Transcribing locally…": "Working",
   "Looking…": "Looking at your screen",
   "Thinking…": "Thinking",
@@ -1492,7 +1896,18 @@ async function act(steps, localOnly = false) {
   validate(steps);
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
-  return runBatch(steps, localOnly);
+  const token = epoch;
+  const result = await runBatch(steps, localOnly);
+  if (
+    token === epoch &&
+    process.platform === "win32" &&
+    localOnly &&
+    steps.length === 1 &&
+    steps[0].action === "open" &&
+    steps[0].text === "calculator"
+  )
+    calculatorUntil = performance.now() + 60000;
+  return result;
 }
 // A workflow resolves names as the desktop changes. Keep ownership of the
 // desktop and the expected pointer for the entire sequence, including waits.
@@ -1574,7 +1989,28 @@ async function execute(steps, localOnly, resolveStep) {
     const pointerInput = a.includes("click") || a === "scroll";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
     if (voice && ownPointer && driver.typing()) guard.concurrent = true;
-    if (split && physical) {
+    // Launching a single explicitly named application sends no input to
+    // the foreground window. The desktop, taskbar or a window on a different
+    // display can have focus. Workflows and model batches still bind it.
+    const launchOnly =
+      process.platform === "win32" &&
+      localOnly &&
+      a === "open" &&
+      steps.length === 1 &&
+      !resolveStep;
+    if (physical && !launchOnly && refusedFocus) {
+      // A refused handoff must never make the fallback window the target.
+      // Wait for the intended window or a deliberate new selection.
+      const current = frontNow();
+      if (
+        !current ||
+        (current !== refusedFocus.target &&
+          driver.clicks?.() === refusedFocus.clicks)
+      )
+        throw Error(needsFocus);
+      refusedFocus = undefined;
+    }
+    if (split && physical && !launchOnly) {
       away = await guard.otherScreen();
       signal.throwIfAborted();
       if (away == null) throw Error(needsFocus);
@@ -1634,10 +2070,9 @@ async function execute(steps, localOnly, resolveStep) {
       await stays?.();
     };
     // It arrives while the target is checked, and before any question.
-    const shown =
-      ownPointer && s.x != null && (a === "move" || pointerInput)
-        ? showPointer(s)
-        : null;
+    const show = ownPointer && s.x != null && (a === "move" || pointerInput);
+    // On a Mac the overlay must not cover an AX target during validation.
+    let shown = show && !mac ? showPointer(s) : null;
     const before = localOnly
       ? {}
       : await guard.before(s, check, {
@@ -1647,6 +2082,7 @@ async function execute(steps, localOnly, resolveStep) {
         });
     if (token !== epoch) throw Error("Cancelled");
     if (background && !before.pressed) throw Error(needsFocus);
+    if (mac && show) shown = showPointer(s);
     let arrived = false;
     // What the person does from here on isn't part of this step. `own` is what
     // Opensky is about to add to the counts. A Mac counts its shortcuts too.
@@ -1728,8 +2164,18 @@ async function execute(steps, localOnly, resolveStep) {
     }
     if (a === "open") {
       if (!localOnly) await check();
+      if (
+        launchOnly &&
+        voice &&
+        (driver.typing() ||
+          driver.pressing?.() ||
+          (bar.isFocused() && !stillHoldingFocus()))
+      )
+        throw Error("Paused · You took control");
       signal.throwIfAborted();
-      await openProgram(s.text);
+      if (localOnly && s[youtube])
+        await shell.openExternal("https://www.youtube.com/");
+      else await openProgram(s.text);
       if (!localOnly) await delay(220);
       await verify();
       if (guard.unverified) break;
@@ -1868,7 +2314,7 @@ let chosen = "";
 function configured() {
   return Boolean(config.provider || availableKey(config, providerEnv));
 }
-function connect() {
+function connect(forSpeech = false) {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
   if (!configured())
     throw Error(
@@ -1911,12 +2357,18 @@ function connect() {
       settled = delay(55);
     }
   }
-  return (live = new Client(key, {
+  const client = new Client(key, {
+    decode: (data) => require("electron").nativeImage.createFromDataURL(data),
     prepare,
     tr: trace,
     provider: mode,
     model: modelSettings(config, providerEnv)[mode],
-    ...(mode === "custom" ? { baseUrl: config.customBaseUrl } : {}),
+    ...(mode === "custom"
+      ? {
+          baseUrl: config.customBaseUrl,
+          disableThinking: config.disableThinking === true,
+        }
+      : {}),
     ...(mode === "here" ? { server: () => onDevice.start() } : {}),
     speed: config.speed,
     selected: (model) => {
@@ -1925,6 +2377,14 @@ function connect() {
     },
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
+    deferConnection: forSpeech && process.platform === "win32",
+    play:
+      mode === "gemini" && config.playVoice === true
+        ? (bytes) => {
+            if (live === client && voice && (!bytes || !reviewing()))
+              ui("play", bytes);
+          }
+        : undefined,
     language: languageCode(config.language),
     preferences: [languageInstructions(config.language), config.preferences]
       .filter(Boolean)
@@ -1934,6 +2394,18 @@ function connect() {
     workflow: (text) => {
       request = text;
       acted = false;
+      if (voice && stopPhrase(text)) {
+        stop();
+        return Promise.resolve("");
+      }
+      const screen = !linux && live?.speech?.recognize && screenCommand(text);
+      if (screen) return switchScreen(screen);
+      const math = localMath(text);
+      const state = live?.speech?.recognize && localWindow(text);
+      if (state) return changeWindow(state);
+      const website = directWebsite(text);
+      if (website) return act([website], true).then(() => tr("Done"));
+      if (math) return localCalculation(math);
       return isWorkflow(text) ? runWorkflow(text, true) : undefined;
     },
     observe: (frame, share = true) =>
@@ -1945,12 +2417,31 @@ function connect() {
       if (command !== undefined) return navigate(command);
       numbers.clear();
     },
-    act: (steps, localOnly) =>
-      act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
+    async act(steps, localOnly) {
+      const token = epoch;
+      try {
+        return await act(
+          steps,
+          !!localOnly && !steps.some((s) => needsReview(s)),
+        );
+      } catch (error) {
+        // A guarded desktop step stopped. Keep the existing voice session
+        // alive, invalidate the old turn and wait for a new spoken request.
+        // Only local guard errors qualify, never provider replies or errors.
+        if (
+          token === epoch &&
+          live === this &&
+          error.message?.startsWith("Paused · ") &&
+          recoverTurn(error.message)
+        )
+          return;
+        throw error;
+      }
+    },
     // After doing something, a few words are enough. An answer stays open.
     done: (message) =>
       message.startsWith("Paused · ")
-        ? stop(message)
+        ? recoverTurn(message) || stop(message)
         : finish(
             tr(message),
             acted && message.length <= 48 && !/[\n?]/.test(message)
@@ -1959,6 +2450,9 @@ function connect() {
           ),
     missed: () => finish(tr("Didn’t catch that. Try again?"), "missed"),
     preview: () => visibility?.restore(),
+    recover(message) {
+      return this === live && recoverTurn(message);
+    },
     error: stop,
     status: (text) => {
       // They started to speak. A pause in the sentence no longer hides the bar,
@@ -1990,12 +2484,13 @@ function connect() {
         : "";
     },
     arm,
-  }));
+  });
+  if (config.longPauses && (client.speech?.recognize || mode === "chatgpt"))
+    client.speech?.waitLonger?.();
+  return (live = client);
 }
 ipcMain.handle("settings", settings);
 const links = {
-  clients:
-    "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/clients.md",
   anthropic: "https://platform.claude.com/settings/keys",
   openai: "https://platform.openai.com/api-keys",
   google: "https://aistudio.google.com/apikey",
@@ -2022,10 +2517,23 @@ ipcMain.on("resize", (event, width, height) => {
   position({ width, height });
 });
 ipcMain.on("stop", (event, reason) => {
+  if (event.sender === bar?.webContents && reason === "settings" && !typedVoice)
+    return;
   if (setup?.trial) return setup.failedTrial();
   if (event.sender === bar?.webContents && reason === "microphone")
     return stop("Voice stopped. Check your microphone and try again.");
-  stop();
+  const typing =
+    event.sender === bar?.webContents &&
+    reason === "typing" &&
+    !busy &&
+    continuous() &&
+    live.speech.recognize &&
+    listensOnOpen(config, {
+      voiceHere: !!whisper || (!!gigaam && useGiga(config)),
+      direct: hearsDirectly(),
+    });
+  stop("", typing);
+  if (typing) typedVoice = { submitted: false };
 });
 ipcMain.on("quit", (event) => {
   if (event.sender === bar?.webContents) app.quit();
@@ -2041,8 +2549,25 @@ ipcMain.on("audio", (_, bytes) => {
   if (reviewing()) answer?.audio(bytes);
   else live?.audio(bytes);
 });
-ipcMain.handle("voice", async (event, automatic = false, trialId) => {
+ipcMain.handle("voice", async (event, automatic = false, trialId, resumeId) => {
   if (event.sender !== bar?.webContents) return;
+  if (resumeId !== undefined) {
+    if (busy || voice) return;
+    if (resumeId === afterChoice?.id) {
+      if (
+        !afterChoice.sent ||
+        afterChoice.epoch !== epoch ||
+        !automatic ||
+        setup?.active ||
+        !bar.isVisible() ||
+        hearsDirectly() ||
+        config.autoListen === false
+      )
+        return;
+    } else if (!typedVoice?.submitted || resumeId !== typedVoice.id) return;
+  }
+  afterChoice = undefined;
+  typedVoice = undefined;
   // A delayed trial request must never open a regular voice session.
   if (trialId !== undefined && (!setup?.trial || trialId !== setup.trialId))
     return;
@@ -2086,7 +2611,7 @@ async function startListening(requested, automatic) {
   if (requested !== epoch) return;
   request = "";
   driver.beginInput?.();
-  const client = connect();
+  const client = connect(true);
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
@@ -2102,8 +2627,25 @@ async function startListening(requested, automatic) {
       await client.voiceReady();
     } catch (error) {
       if (requested !== epoch) return;
+      // The outer catch ignores an older epoch. Report startup failures
+      // here, before resetting the session can swallow the actual error.
+      if (!(error instanceof WhisperUnavailable)) {
+        if (
+          provider() === "chatgpt" &&
+          !client.localVoice &&
+          client.hasAudio === false
+        ) {
+          stop();
+          end("notice", {
+            title: tr("Voice couldn’t start"),
+            text: tr(error.message),
+            left: { label: tr("Type instead"), act: "dismiss" },
+            right: { label: tr("Voice"), act: "settings", page: "voice" },
+          });
+        } else stop(error.message);
+        return;
+      }
       stop();
-      if (!(error instanceof WhisperUnavailable)) throw error;
       end("notice", {
         title: tr("Voice couldn’t start"),
         text: tr(error.text, { url: endpoint("whisper") }),
@@ -2117,6 +2659,7 @@ async function startListening(requested, automatic) {
   if (requested !== epoch) return;
   const target = previous;
   holding = automatic && !linux && !hearsDirectly() && bar.isFocused();
+  const clicks = process.platform === "win32" ? driver.clicks?.() : null;
   let forced = false;
   try {
     if (!holding) forced = (await release())?.forced;
@@ -2132,14 +2675,23 @@ async function startListening(requested, automatic) {
   // Windows wouldn't let go of the bar at first. Make sure that the window
   // people came from has the keyboard. A later refocus still interrupts.
   if (forced && (!target || bar.isFocused() || driver.active() !== target)) {
-    stop("Paused · Click the window you want to use, then try again.");
-    return;
+    if (!continuousClient(client)) {
+      stop("Paused · Click the window you want to use, then try again.");
+      return;
+    }
+    refusedFocus = { target, clicks: driver.clicks?.() };
+    if (bar.isFocused()) retainedFocus = clicks;
   }
   voice = true;
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
-  return { capture: !compositor, rate: client.rate || 24000 };
+  // Locally transcribed quick commands need no screen stream. media()
+  // still opens the selected display on demand for visual requests.
+  return {
+    capture: !compositor && !(continuous() && client.speech.recognize),
+    rate: client.rate || 24000,
+  };
 }
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
 ipcMain.on("warm", () => {
@@ -2254,6 +2806,7 @@ ipcMain.on("command", (event, input) => {
   if (event.sender !== bar?.webContents || typeof input !== "string") return;
   if (!input.trim()) return;
   if (waylandOnly) return waylandCommand(event, input);
+  if (typedVoice) typedVoice = { submitted: true };
   request = input;
   return run(input);
 });
@@ -2289,7 +2842,9 @@ ipcMain.on("next", (event, act, updateRequest) => {
   const local =
     shortcuts.match(request, config.language) || isWorkflow(request);
   run(
-    act === "retry" || local
+    // Before the first action, preserve the original question verbatim.
+    // A generic instruction to continue can be mistaken for a new task.
+    act === "retry" || local || !acted
       ? request
       : "Carry on with this request. Part of it may already be done, so look at the screen first: " +
           request,
@@ -2297,17 +2852,29 @@ ipcMain.on("next", (event, act, updateRequest) => {
 });
 async function run(input) {
   acted = false;
+  const screenRequest =
+    !linux && (!voice || live?.speech?.recognize) && screenCommand(input);
+  if (screenRequest) return switchScreen(screenRequest);
+  const windowRequest = localWindow(input);
+  const math = localMath(input);
+  if (math && (!math.inCalculator || process.platform !== "win32")) {
+    if (live) live.interrupt();
+    else cancel();
+    numbers.clear();
+    shortcuts.reset();
+    return finish(math.text, "reply");
+  }
   const command = numberCommand(input, numbers.active, config.language);
   if (command === undefined) numbers.clear();
   const step =
     command === undefined
-      ? shortcuts.match(input, config.language)
+      ? directWebsite(input) || shortcuts.match(input, config.language)
       : { action: "numbers", command };
   const target = !step && pointTarget(input, config.language);
   const saved = isWorkflow(input);
-  // File operations stay local on GNOME. Replay still requests sharing.
-  const localWorkflow = driver.gnome && saved && managesWorkflows(input);
-  if (!saved && !step && !configured() && !target) {
+  // Inspecting a saved workflow never needs a window handoff or screen share.
+  const localWorkflow = saved && managesWorkflows(input);
+  if (!saved && !step && !configured() && !target && !math && !windowRequest) {
     ui("draft", input);
     setup.open("ai");
     return;
@@ -2325,14 +2892,57 @@ async function run(input) {
     driver.beginInput?.();
     const enterHeld = driver.enterHeld?.();
     const keys = enterHeld ? driver.heldKeys?.() : [];
-    let window;
+    // A standalone launch does not send anything to an existing window.
+    // Retain the bar until Enter is released. Windows can legitimately have
+    // no foreground target after showing the desktop or using the taskbar.
+    const launch =
+      process.platform === "win32" &&
+      step?.action === "open" &&
+      !saved &&
+      !math;
+    const reading =
+      process.platform === "win32" &&
+      !voice &&
+      !step &&
+      !saved &&
+      !math &&
+      !windowRequest;
+    const clicks = (launch || reading) && driver.clicks?.();
+    let window, forced;
     // Wayland has no local control map. Don't open GNOME's screen-sharing
     // dialog just to report that a number command has no matching control.
-    if (!localWorkflow && (command === undefined || !compositor))
-      window = (await release())?.window;
+    if (!launch && !localWorkflow && (command === undefined || !compositor))
+      ({ window, forced } = (await release()) ?? {});
     if (token !== epoch) return;
+    // Some desktops keep the question bar focused through blur + hide.
+    // It may still receive a text answer. execute() independently refuses
+    // to send input while this bar has the keyboard.
+    const stayed = reading && forced && clicks != null && bar.isFocused();
+    if (stayed) retainedFocus = clicks;
     // Keys must reach the window people came from, however they sent this.
-    if (enterHeld || (window && ["press", "type"].includes(step?.action))) {
+    if (launch || stayed) {
+      if (enterHeld)
+        await driver.waitForEnterRelease({
+          keys,
+          signal: guard.signal,
+          interrupted: () =>
+            token !== epoch ||
+            bar.isDestroyed() ||
+            (stayed && retainedFocus !== clicks) ||
+            driver.clicks?.() !== clicks,
+        });
+      if (token !== epoch) return;
+      if (
+        (stayed && retainedFocus !== clicks) ||
+        driver.clicks?.() !== clicks ||
+        driver.typing() ||
+        driver.pressing?.()
+      )
+        throw Error("Paused · You took control");
+    } else if (
+      enterHeld ||
+      (window && (windowRequest || ["press", "type"].includes(step?.action)))
+    ) {
       await waitKeys(driver.waitForEnterRelease, {
         signal: guard.signal,
         window,
@@ -2341,11 +2951,17 @@ async function run(input) {
       if (token !== epoch) return;
     }
 
-    if (saved) {
+    if (windowRequest) {
+      const result = await changeWindow(windowRequest);
+      if (token === epoch) finish(result, acted ? "done" : "reply");
+    } else if (math) {
+      const result = await localCalculation(math);
+      if (token === epoch) finish(result, "reply");
+    } else if (saved) {
       await delay(35);
       if (token !== epoch) return;
       const { signal } = guard;
-      let kind = "done";
+      let kind = readsWorkflow(input) ? "reply" : "done";
       const result = await runWorkflow(input, false, () => (kind = "reply"));
       if (token !== epoch || signal.aborted) return;
       // Taking over pauses a workflow like any other request.
@@ -2384,11 +3000,18 @@ async function run(input) {
       // Realtime starts its own epoch synchronously inside ask().
       const requestEpoch = epoch;
       await request.catch((e) => {
-        if (requestEpoch === epoch) client.fail(e.message);
+        if (
+          requestEpoch === epoch &&
+          !(live === client && recoverTurn(e.message))
+        )
+          client.fail(e.message);
       });
     }
   } catch (e) {
-    if (token === epoch) stop(e.message);
+    if (token !== epoch) return;
+    if (typedVoice?.submitted && e.message?.startsWith("Paused · "))
+      return finish(listeningNote(e.message, replyLanguage()), "note");
+    stop(e.message);
   }
 }
 function windowFor(file, options) {
@@ -2433,6 +3056,7 @@ function cleanup() {
   auth?.close();
   auth = null;
   whisper?.close();
+  gigaam?.close();
   onDevice?.close();
   setup?.close();
 }
@@ -2580,18 +3204,18 @@ else
       };
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
     // Voice works with every model here. Keep the choice of anyone who made one.
-    if (whisper) config = { localVoice: true, ...config };
+    if (whisper || (gigaam && useGiga(config)))
+      config = { localVoice: true, ...config };
     session.defaultSession.setDisplayMediaRequestHandler((req, callback) => {
       if (waylandOnly || req.frame !== bar.webContents.mainFrame)
         return callback(null);
       sharing.answer(callback);
     });
-    // GNOME forgets skipTaskbar when a window hides, then announces that it
-    // “is ready” each time it returns. A toolbar never gets that notification.
-    const type = driver.gnome ? { type: "toolbar" } : {};
+    const windowType = (role) =>
+      mac ? { type: "panel" } : driver.gnome ? gnomeWindow(role) : {};
     overlay = windowFor("overlay", {
       focusable: false,
-      ...(mac ? { type: "panel" } : type),
+      ...windowType("overlay"),
       ...primary().bounds,
     });
     overlay.setIgnoreMouseEvents(true);
@@ -2603,8 +3227,13 @@ else
     }
     bar = windowFor("bar", {
       ...compact,
-      ...(mac ? { type: "panel" } : type),
+      ...windowType("bar"),
     });
+    // Mutter can forget this hint when the bar hides.
+    if (driver.gnome)
+      bar.on("show", () => {
+        if (!bar.isDestroyed()) bar.setSkipTaskbar(true);
+      });
     toBar = mail(bar.webContents);
     visibility = new Visibility(bar);
     if (waylandOnly)
@@ -2612,6 +3241,9 @@ else
         previous = undefined;
       });
     bar.on("focus", barFocused);
+    bar.on("blur", () => {
+      retainedFocus = undefined;
+    });
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
     const initialDisplay = primary();
     placeBar(
@@ -2620,15 +3252,14 @@ else
       screen,
       driver,
     );
-    if (process.platform === "win32") {
+    {
       let lastDisplay = initialDisplay.id;
-      bar.on("moved", () => {
+      bar.on(linux ? "move" : "moved", () => {
         if (bar.isDestroyed()) return;
         const id = screen.getDisplayMatching(bar.getBounds()).id;
         if (lastDisplay === id) return;
         lastDisplay = id;
         position();
-        ui("room");
       });
     }
     if (process.platform === "win32")
@@ -2642,6 +3273,7 @@ else
         changed: (state) => setup?.send("onDevice", state),
       });
       setup = new Setup({
+        closed: offerListening,
         permissions: permissionState,
         transcribe: (audio, signal) =>
           transcribe(audio, fetch, signal, languageCode(config.language), tr),
@@ -2649,6 +3281,8 @@ else
           shortcuts.match(text, config.language)?.action === "scroll",
         stopListening: () => {
           ui("reset");
+          if (config.onboarded && setup.start === "voice")
+            return ui("open", "voice");
           bar.hide();
         },
         showBar: show,
@@ -2719,7 +3353,6 @@ else
       }
       request = "";
       if (!linux) refreshSettings();
-      ui("room");
       position();
     }
     screen.on("display-metrics-changed", displayChanged);
@@ -2731,6 +3364,7 @@ else
     // A login launch waits in the tray; the shortcut and tray menu still work.
     bar.once("ready-to-show", () => {
       barReady = true;
+      sendRoom();
       if (mcp) return serveDesktop();
       if (startedAtLogin) return;
       if (!waylandOnly && !config.onboarded)

@@ -12,9 +12,11 @@ function endpoint(name, env = process.env) {
   return "http://127.0.0.1:" + port;
 }
 // The speech server packaged with Opensky. Without it, people run their own.
-let packaged = null;
-function usePackagedWhisper(server) {
+let packaged = null,
+  selectSpeech;
+function usePackagedWhisper(server, select) {
   packaged = server;
+  selectSpeech = select;
 }
 class WhisperUnavailable extends Error {
   constructor(
@@ -94,15 +96,17 @@ async function verifyOllama(model, request = fetch, signal) {
     !info.capabilities.includes("vision")
   )
     throw Error("Choose an installed Ollama model with vision support.");
+  return info;
 }
-async function ready(name, request = fetch, signal) {
-  if (name === "whisper" && packaged) {
+async function ready(name, request = fetch, signal, language) {
+  const speech = name === "whisper" && (selectSpeech?.(language) ?? packaged);
+  if (speech) {
     // Never look for another speech server when this installation is damaged.
-    if (packaged.incomplete)
+    if (speech.incomplete)
       throw new WhisperUnavailable(
         "Part of Open Sky Next’s voice is missing. Install Open Sky Next again to use it. You can still type.",
       );
-    const url = await packaged.start().catch(() => {
+    const url = await speech.start().catch(() => {
       throw new WhisperUnavailable(
         "Voice couldn’t start. Try again, or reopen Open Sky Next. You can still type.",
       );
@@ -235,9 +239,16 @@ async function transcribe(wav, request, signal, language, tr) {
       "Whisper has no speech model for this language. Type a command or choose another connection.",
     );
   // Start the server before the time limit for this clip begins.
-  const server = packaged;
+  const server = selectSpeech?.(token) ?? packaged;
+  // The GigaAM worker consumes PCM on private pipes. It must not fall
+  // through to any HTTP service if the child fails or is cancelled.
+  if (server?.transcribe) {
+    const text = await server.transcribe(wav, signal);
+    signal?.throwIfAborted();
+    return cleanTranscript(text);
+  }
   const url = server
-    ? await ready("whisper", request, signal)
+    ? await ready("whisper", request, signal, token)
     : endpoint("whisper");
   const form = new FormData();
   form.append(
@@ -284,7 +295,9 @@ async function transcribe(wav, request, signal, language, tr) {
       throw timeout(requestSignal.reason ?? error);
     throw Error("Local speech recognition failed. Check whisper-server.");
   });
-  const text = data?.text;
+  return cleanTranscript(data?.text, hint);
+}
+function cleanTranscript(text, hint) {
   if (typeof text !== "string") throw Error("Missing local transcript.");
   const trimmed = text
     .trim()

@@ -6,9 +6,10 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { join, resolve } = require("node:path");
 const { ModelServer, program } = require("../app/on-device");
+const { packagedFolder } = require("./packaged-folder");
 
 async function main() {
-  const dir = resolve(process.argv[2] || "");
+  const dir = packagedFolder(process.argv[2] || "");
   const file = join(dir, program(process.platform));
   // Its stdin stays open, because it exits when that closes.
   const child = spawn(file, ["--version"], { timeout: 30000 });

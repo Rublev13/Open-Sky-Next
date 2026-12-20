@@ -7,6 +7,8 @@ const retry = { label: "Try again", act: "retry" };
 const another = { label: "Use another AI", act: "setup:ai" };
 
 function kind(message, connection) {
+  if (message.startsWith("Windows couldn’t capture this screen."))
+    return "capture";
   if (/microphone/i.test(message)) return "microphone";
   if (/Accessibility in Settings/.test(message)) return "access";
   if (/Windows blocked input/.test(message)) return "protected";
@@ -49,6 +51,12 @@ function trouble(message, { connection, platform, tr, original = message }) {
   );
   const id = kind(original, connection);
   const pages = {
+    capture: {
+      title: "Open Sky Next couldn’t see the screen.",
+      text: "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.",
+      left: dismiss("OK"),
+      right: { label: "Access", act: "settings", page: "access" },
+    },
     microphone: {
       title: "Open Sky Next can’t hear you",
       text: "Check that the microphone is on and that Open Sky Next may use it. You can still type.",

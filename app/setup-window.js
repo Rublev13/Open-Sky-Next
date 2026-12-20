@@ -188,6 +188,7 @@ class Setup {
       if (signal.aborted) return;
       if (!this.active || this.step !== "voice") return this.stopTrial();
       this.trial = this.trialSpeech(signal);
+      this.receivedAudio = false;
       listen(++this.trialId);
     } catch (error) {
       if (signal.aborted) return;
@@ -197,7 +198,10 @@ class Setup {
   }
   trialSpeech(signal) {
     const speech = new Speech(
-      () => {},
+      () => {
+        if (this.trial === speech && this.start === "voice")
+          this.send("heard", { phase: "speech" });
+      },
       async (audio, pending) => {
         try {
           const text = await speech.transcript(audio, signal, pending);
@@ -225,6 +229,15 @@ class Setup {
     this.send("heard", { failed: true, reason });
   }
   audio(bytes) {
+    if (
+      this.trial &&
+      !this.receivedAudio &&
+      this.start === "voice" &&
+      bytes?.byteLength === 640
+    ) {
+      this.receivedAudio = true;
+      this.send("heard", { phase: "audio" });
+    }
     this.trial?.push(bytes);
   }
   stopTrial() {

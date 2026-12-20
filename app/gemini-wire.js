@@ -73,9 +73,14 @@ function google(key, model, preferences) {
         calls.at(-1).parts = [{ inlineData: { mimeType: "image/jpeg", data } }];
       return [{ toolResponse: { functionResponses: calls } }];
     },
-    read(e) {
+    read(e, play) {
       const content = e.serverContent;
+      const parts = content?.modelTurn?.parts;
       return {
+        audio:
+          play && Array.isArray(parts)
+            ? parts.slice(0, 16).map((p) => p?.inlineData)
+            : null,
         ready: !!e.setupComplete,
         resume: e.sessionResumptionUpdate,
         renew: !!e.goAway,
@@ -91,12 +96,14 @@ function google(key, model, preferences) {
         done:
           content?.turnComplete && content.interactionStatus !== "IN_PROGRESS",
         error: !!e.error,
+        status: e.error?.status,
       };
     },
   };
 }
 
 function router(key, model, preferences) {
+  require("./openrouter-region").routerRoot(true);
   const item = (item) => ({ type: "conversation.item.create", item });
   const message = (part) =>
     item({ type: "message", role: "user", content: [part] });

@@ -97,6 +97,75 @@ function loadPresence(electron, platform) {
   return module.exports.Presence;
 }
 
+test("a stale Windows tray menu and its queued events cannot crash or reopen a replacement", () => {
+  const app = new EventEmitter(),
+    ipcMain = new EventEmitter(),
+    sent = [],
+    chosen = [];
+  class BrowserWindow extends EventEmitter {
+    destroyed = false;
+    page = Object.assign(new EventEmitter(), {
+      isLoading: () => true,
+      isDestroyed: () => this.destroyed,
+      setWindowOpenHandler() {},
+      send: (...message) => sent.push(message),
+    });
+    isDestroyed() {
+      return this.destroyed;
+    }
+    isVisible() {
+      assert.equal(this.destroyed, false, "Object has been destroyed");
+      return false;
+    }
+    get webContents() {
+      assert.equal(this.destroyed, false, "Object has been destroyed");
+      return this.page;
+    }
+    hide() {
+      assert.equal(this.destroyed, false, "Object has been destroyed");
+    }
+    destroy() {
+      this.destroyed = true;
+      this.emit("closed");
+    }
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    loadFile() {}
+  }
+  const WindowsPresence = loadPresence(
+    { app, ipcMain, BrowserWindow },
+    "win32",
+  );
+  const p = new WindowsPresence({
+    state: () => ({ tr, keys: [] }),
+    tr,
+    choose: (id) => chosen.push(id),
+  });
+  p.tray = { isDestroyed: () => false };
+  p.popup();
+  const old = p.menu;
+  old.destroyed = true;
+  ipcMain.emit("menu:choose", { sender: old.page }, "quit");
+  ipcMain.emit("menu:size", { sender: old.page }, 100);
+  p.popup();
+  assert.notEqual(p.menu, old);
+  const next = p.menu;
+  old.emit("closed");
+  old.page.emit("did-finish-load");
+  old.emit("blur");
+  assert.equal(p.menu, next);
+  assert.deepEqual(chosen, []);
+  assert.deepEqual(sent, []);
+  next.page.emit("did-finish-load");
+  assert.equal(sent.length, 1);
+  ipcMain.emit("menu:choose", { sender: next.page }, "quit");
+  assert.deepEqual(chosen, ["quit"]);
+  next.destroy();
+  assert.ok(!p.menu);
+  app.emit("before-quit");
+  p.popup();
+  assert.ok(!p.menu);
+});
 test("a Mac started as an accessory gets the full app icon and a working Dock menu", async () => {
   const app = new EventEmitter();
   let policy = "accessory",

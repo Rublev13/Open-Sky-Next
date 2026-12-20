@@ -29,6 +29,167 @@ const save = (config, changes = {}, env = {}) =>
   );
 const key = (config, env = {}) => readKey("custom", config, storage, env);
 
+test("saved keyless Ollama gateways use native vision even before the picker is reopened", async () => {
+  const origin = endpoint("ollama");
+  for (const baseUrl of [
+    origin,
+    origin + "/v1",
+    origin.replace("127.0.0.1", "localhost") + "/v1/",
+  ]) {
+    const calls = [],
+      actions = [],
+      done = [],
+      fail = [];
+    const model = "qwen3-vl:2b-instruct";
+    const replies = [
+      { kind: "task" },
+      { steps: [{ action: "click", x: 60, y: 101, effect: "none" }] },
+      { answer: "Done" },
+    ];
+    const bot = new CustomGateway(
+      "",
+      {
+        baseUrl,
+        model,
+        arm() {},
+        status() {},
+        cancel() {},
+        frame: async () =>
+          actions.length
+            ? "data:image/jpeg;base64,Ag=="
+            : "data:image/jpeg;base64,AA==",
+        act(steps, local) {
+          assert.equal(this, bot);
+          assert.ok(!local);
+          actions.push(...steps);
+        },
+        error: (msg) => fail.push(msg),
+        done: (answer) => done.push(answer),
+      },
+      async (url, options) => {
+        assert.equal(options.redirect, "error");
+        assert.ok(!options.headers?.Authorization);
+        const request = JSON.parse(options.body);
+        assert.equal(request.model, model);
+        if (url === origin + "/api/show")
+          return Response.json({
+            details: { family: "qwen3vl" },
+            capabilities: ["vision"],
+          });
+        assert.equal(url, origin + "/api/chat");
+        calls.push(request);
+        return Response.json({
+          done: true,
+          done_reason: "stop",
+          message: { content: JSON.stringify(replies.shift()) },
+        });
+      },
+    );
+    await bot.ask("Нажми один раз на синюю кнопку");
+    assert.deepEqual(fail, []);
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].messages.at(-1).images, undefined);
+    assert.deepEqual(calls[1].messages.at(-1).images, ["AA=="]);
+    assert.deepEqual(actions, [
+      { action: "click", x: 60, y: 101, effect: "none" },
+    ]);
+    assert.deepEqual(done, ["Done"]);
+    bot.close();
+  }
+});
+
+test("an older Ollama address never moves keys, custom paths, IPv6 or TLS to another endpoint", () => {
+  const origin = endpoint("ollama");
+  for (const [baseUrl, key] of [
+    [origin + "/v1", "private"],
+    [origin.replace("http:", "https:") + "/v1", ""],
+    [origin.replace("127.0.0.1", "[::1]") + "/v1", ""],
+    [origin + "/company/v1", ""],
+  ]) {
+    const client = new CustomGateway(key, { baseUrl });
+    assert.equal(client.localPlan, undefined);
+    assert.equal(client.endpoint, baseUrl + "/chat/completions");
+  }
+});
+
+test("a legacy Ollama setting rejects a remote model before getting pixels", async () => {
+  let captures = 0;
+  const errors = [];
+  const bot = new CustomGateway(
+    "",
+    {
+      baseUrl: endpoint("ollama") + "/v1",
+      model: "vision",
+      arm() {},
+      cancel() {},
+      status() {},
+      frame() {
+        captures++;
+      },
+      act: assert.fail,
+      done: assert.fail,
+      error: (err) => errors.push(err),
+    },
+    async () =>
+      Response.json({
+        remote_host: "remote.invalid",
+        capabilities: ["vision"],
+      }),
+  );
+  await bot.ask("Tap the new tab");
+  assert.equal(captures, 0);
+  assert.match(errors[0], /cloud models are disabled/);
+});
+
+test("custom thinking is opt-in for one root and never turns text into a tool call", async () => {
+  const { setOption } = require("../app/options");
+  assert.throws(() => setOption({}, "disableThinking", "yes"));
+  const config = setOption(save({}), "disableThinking", true);
+  assert.equal(save(config).disableThinking, true);
+  assert.ok(
+    !save(config, { baseUrl: "https://another.example.com/v1" })
+      .disableThinking,
+  );
+  for (const disableThinking of [false, true]) {
+    const sent = [],
+      done = [];
+    const bot = new CustomGateway(
+      "",
+      {
+        baseUrl: root,
+        model: "qwen3",
+        disableThinking,
+        arm() {},
+        status() {},
+        cancel() {},
+        frame: async () => "data:image/jpeg;base64,AA==",
+        act: assert.fail,
+        error: assert.fail,
+        done: (answer) => done.push(answer),
+      },
+      async (url, options) => {
+        sent.push(JSON.parse(options.body));
+        return Response.json({
+          choices: [
+            {
+              message: {
+                content: '{"steps":[{"action":"press","text":"enter"}]}',
+              },
+            },
+          ],
+        });
+      },
+    );
+    await bot.ask("Click the menu");
+    assert.equal(sent.length, 1);
+    assert.deepEqual(
+      sent[0].chat_template_kwargs,
+      disableThinking ? { enable_thinking: false } : undefined,
+    );
+    assert.match(done[0], /didn’t run/);
+  }
+});
+
 test("Azure OpenAI resource roots use v1 without changing explicit gateway paths", () => {
   const azure = "https://example.openai.azure.com";
   for (const [baseUrl, expected] of [

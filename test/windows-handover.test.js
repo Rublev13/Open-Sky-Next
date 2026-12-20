@@ -6,6 +6,8 @@ const { compileFunction } = require("node:vm");
 const { EventEmitter } = require("node:events");
 const guard = require("../app/input-guard");
 const visibility = require("../app/visibility");
+const { Subscription } = require("../app/codex");
+const { setImmediate: tick } = require("node:timers/promises");
 
 // Run the real request, review and input code on a simulated Windows desktop.
 // Time only passes while Opensky waits, so every race here happens every time.
@@ -24,6 +26,8 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     opened: [],
     ended: [],
     marks: [],
+    frames: 0,
+    remote: 0,
   };
   const events = [];
   // Something that happens on the desktop, `ms` from now.
@@ -113,7 +117,11 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     },
   };
   const ipcMain = new EventEmitter();
-  ipcMain.handle = () => {};
+  const handlers = new Map();
+  ipcMain.handle = (name, fn) => handlers.set(name, fn);
+  const event = { sender: bar.webContents };
+  state.send = (name, ...args) => ipcMain.emit(name, event, ...args);
+  state.invoke = (name, ...args) => handlers.get(name)(event, ...args);
   const bounds = { x: 0, y: 0, width: 1000, height: 1000 };
   const mocks = {
     electron: {
@@ -144,6 +152,50 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       },
     },
     "./native": driver,
+    "./windows-state": {
+      native: () => {
+        const snap = (id) => ({
+          id,
+          pid: 188,
+          display: 1,
+          app: "calculator",
+          state: state.windowState || "normal",
+          max: true,
+          min: true,
+        });
+        return {
+          display: () => 1,
+          foreground: () => "calc",
+          snapshot: snap,
+          windows: () => [snap("calc")],
+          show(id, action) {
+            assert.equal(id, "calc");
+            (state.changed ??= []).push(action);
+            state.windowState = {
+              minimize: "minimized",
+              maximize: "maximized",
+              restore: "normal",
+            }[action];
+            return true;
+          },
+        };
+      },
+    },
+    "./windows-apps": {
+      systemProgram: require("../app/windows-apps").systemProgram,
+      windowsApps: require("../app/windows-apps").windowsApps,
+      openWindowsApp: async (name) => state.opened.push(name),
+    },
+    "./windows-calculator": {
+      activeCalculatorWindow: (w) => w,
+      async useCalculator(math) {
+        (state.calculations ??= []).push([
+          math.expression,
+          math.foregroundOnly,
+        ]);
+        return true;
+      },
+    },
     "./visibility": {
       ...visibility,
       letGo: (...args) => visibility.letGo(...args, "win32"),
@@ -151,6 +203,29 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     "./updates": { Updates: class {} },
     "./codex": {
       Subscription: class {
+        constructor(key, options) {
+          if (!state.realSpeech) return;
+          class FakeCodex {
+            account() {
+              return true;
+            }
+            async request(method) {
+              if (method === "model/list")
+                return {
+                  data: [{ model: "test", inputModalities: ["image"] }],
+                };
+              if (method === "thread/start") return { thread: { id: "test" } };
+              state.remote++;
+              throw Error("Unexpected provider turn");
+            }
+            close() {}
+          }
+          return new Subscription(
+            key,
+            { ...options, selected: undefined },
+            FakeCodex,
+          );
+        }
         async ask(text) {
           state.question = text;
         }
@@ -201,6 +276,24 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         async ask(text) { state.question = text; arm(); } };
       return {
         run, act, stop, arm, finish, rested, choose,
+        screenProbe() {
+          refreshSettings=()=>{state.screens=workScreen.options()};
+          refreshSettings();
+          const create=connect;
+          connect=()=>{
+            if(live)return live;
+            const client=create();
+            const ask=client.ask.bind(client);
+            client.ask=async(text,...args)=>{
+              if(text==null)return ask(text,...args);
+              state.query={screen:workScreen.display().id,text};
+              client.done("Screen checked");
+            };
+            client.voiceReady=async()=>client.ready;
+            if(client.speech)client.speech.recognize=async()=>state.transcript;
+            return client;
+          };
+        },
         workOn(id) {
           workScreen.choose(id);
           guard.access.focus = async () => state.focused?.();
@@ -217,10 +310,38 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
           await guard.observe(frame);
         },
         listen: (automatic = false) => startListening(epoch, automatic),
+        async visionOnly(){
+          state.realSpeech=true;
+          config={provider:"chatgpt",voice:true,localVoice:false};
+          live=null;
+          return startListening(epoch,false);
+        },
+        async startSpeech(provider, automatic = true) {
+          state.realSpeech = true;
+          config = {provider, language:"ru", localVoice:true, autoListen:true,
+            customBaseUrl:"http://127.0.0.1:1234/v1", reviewMode:"matters" };
+          live = null;
+          const client = connect();
+          await client.ready;
+          client.voiceReady = async () => {};
+          client.frame = async () => {
+            state.frames++;
+            throw Error("Unexpected screenshot");
+          };
+          client.server = provider === "chatgpt" ? client.server :
+            async () => { state.remote++; throw Error("Unexpected model request") };
+          client.request = async () => { state.remote++; throw Error("Unexpected network request") };
+          client.speech.recognize = async () => state.transcript;
+          await startListening(epoch, automatic);
+          return client;
+        },
+        audio: (bytes) => ipcMain.emit("audio", {}, bytes),
         barFocused: () => barFocused(),
         barTyped: (input) => barTyped(input),
         set busy(value) { busy = value; },
         get voice() { return voice; },
+        get resumeId(){return typedVoice?.id;},
+        disableAutomatic(){config.autoListen=false;},
       };`,
     [
       "require",
@@ -259,6 +380,363 @@ function submit(desk, text, { hold = 90, keys = [ENTER] } = {}) {
 }
 const ends = (desk) => desk.ended.map(({ kind }) => kind);
 
+// Exercise the real speech detector, client callbacks, app and input guard.
+// Only the transcript, provider transport and desktop are synthetic.
+async function say(desk, transcript, quiet = 13) {
+  desk.transcript = transcript;
+  for (let i = 0; i < 10; i++) desk.api.audio(Buffer.alloc(640, 12));
+  await desk.pass(60);
+  for (let i = 0; i < quiet; i++) desk.api.audio(Buffer.alloc(640));
+  await tick();
+  await tick();
+}
+
+for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  test(
+    provider +
+      " can show one follow-up sum in a Calculator just requested by voice",
+    async (t) => {
+      const desk = desktop(t);
+      await desk.api.startSpeech(provider);
+      await say(desk, "Открой калькулятор.");
+      await say(desk, "Сколько будет восемь плюс девять?", 45);
+      assert.deepEqual(desk.calculations, [["8+9", true]]);
+      assert.equal(desk.ended.at(-1)?.text, "8 + 9 = 17");
+      await say(desk, "Сколько будет восемь плюс девять?", 45);
+      await say(desk, "Открой калькулятор.");
+      await say(desk, "Открой Хром.");
+      await say(desk, "Сколько будет восемь плюс девять?", 45);
+      assert.equal(desk.calculations.length, 1);
+      assert.equal(desk.frames + desk.remote, 0);
+      assert.ok(desk.api.voice);
+      desk.api.stop();
+    },
+  );
+  test(
+    provider +
+      " resizes a window on a spoken request without remote inference, screen or keyboard input",
+    async (t) => {
+      const desk = twoScreens(t);
+      await desk.api.startSpeech(provider);
+      await say(desk, "Сверни окно калькулятора.", 45);
+      await say(desk, "Разверни калькулятор на весь экран.", 45);
+      await say(desk, "Восстанови размер окна.", 45);
+      assert.deepEqual(desk.changed, ["minimize", "maximize", "restore"]);
+      assert.deepEqual(ends(desk), ["done", "done", "done"]);
+      assert.equal(desk.api.voice, true);
+      desk.down.add(A);
+      await say(desk, "Сверни калькулятор.", 45);
+      assert.equal(desk.changed.length, 3);
+      assert.equal(desk.api.voice, true);
+      assert.equal(desk.frames + desk.remote, 0);
+      assert.equal(desk.question, undefined);
+      assert.deepEqual(desk.sent, []);
+      desk.api.stop();
+    },
+  );
+  test(
+    provider +
+      " forgets the previous display and answers a spoken question on a specifically requested screen",
+    async (t) => {
+      const desk = twoScreens(t);
+      const old = await desk.api.startSpeech(provider);
+      desk.api.screenProbe();
+      await say(desk, "Переключись на основной экран.", 45);
+      assert.ok(old.closed);
+      assert.ok(desk.screens[0].selected);
+      assert.equal(desk.query, undefined);
+      assert.equal(desk.frames + desk.remote, 0);
+      await say(desk, "Что видно на втором мониторе?", 45);
+      assert.ok(desk.screens[1].selected);
+      assert.deepEqual(desk.query, { screen: 2, text: "Что видно на экране?" });
+      assert.equal(desk.api.voice, true);
+      assert.deepEqual(desk.sent, []);
+      assert.deepEqual(ends(desk), ["note", "reply"]);
+      desk.api.stop();
+    },
+  );
+  test(
+    provider +
+      " handles repeated spoken arithmetic offline even without a keyboard target",
+    async (t) => {
+      const desk = twoScreens(t);
+      await desk.api.startSpeech(provider);
+      desk.focused = () => null;
+      desk.down.add(A);
+      await say(desk, "Посчитай 222 + 33.", 45);
+      assert.equal(desk.ended.at(-1)?.text, "222 + 33 = 255");
+      desk.down.delete(A);
+      await say(desk, "Сколько будет 8 умножить на 7?", 45);
+      assert.equal(desk.ended.at(-1).text, "8 × 7 = 56");
+      assert.deepEqual(ends(desk), ["reply", "reply"]);
+      assert.deepEqual(desk.opened, []);
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.remote + desk.frames, 0);
+      assert.equal(desk.api.voice, true);
+      desk.api.stop();
+    },
+  );
+  test(
+    provider +
+      " opens Chrome by voice twice with no focused window on the shared display",
+    async (t) => {
+      const desk = twoScreens(t);
+      const client = await desk.api.startSpeech(provider);
+      assert.equal(desk.api.voice, true);
+      await say(desk, "Открой Хром.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      desk.focused = () => null;
+      await say(desk, "Открой Гугл Хром.");
+      assert.deepEqual(desk.opened, ["chrome", "chrome"]);
+      assert.deepEqual(ends(desk), ["done", "done"]);
+      assert.equal(desk.frames + desk.remote, 0);
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.api.voice, true);
+      assert.ok(!client.closed);
+      desk.api.stop();
+      await say(desk, "Открой Хром.");
+      assert.equal(desk.api.voice, false);
+      assert.equal(desk.opened.length, 2);
+    },
+  );
+
+  test(
+    provider +
+      " cancels conflicting voice input, keeps listening and never replays the blocked step",
+    async (t) => {
+      const desk = twoScreens(t);
+      const client = await desk.api.startSpeech(provider);
+      await say(desk, "Открой новую вкладку.");
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.ended.length, 1);
+      assert.deepEqual(ends(desk), ["note"]);
+      assert.match(desk.ended[0].text, /Слушаю/i);
+      assert.ok(!desk.ended[0].right);
+      assert.equal(desk.api.voice, true);
+      assert.ok(!client.closed);
+      desk.api.workOn(1);
+      await say(desk, "Открой Хром.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.remote + desk.frames, 0);
+      assert.equal(desk.api.voice, true);
+      desk.api.stop();
+    },
+  );
+
+  test(
+    provider +
+      " continues listening if Windows never released the original bar focus",
+    async (t) => {
+      const desk = desktop(t);
+      // A shell without another foreground app can leave the initially
+      // focused bar in front even after blur + showInactive. No re-focus.
+      desk.bar.blur = desk.bar.hide = () => {};
+      desk.driver.focus = () => 0;
+      await desk.api.startSpeech(provider);
+      const recognition = Promise.withResolvers();
+      await say(desk, recognition.promise);
+      for (let i = 13; i < 45; i++) desk.api.audio(Buffer.alloc(640));
+      await tick();
+      await desk.tick();
+      recognition.resolve("Открой Хром.");
+      await tick();
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.deepEqual(ends(desk), ["done"]);
+      assert.equal(desk.api.voice, true);
+      desk.api.stop();
+    },
+  );
+
+  test(
+    provider +
+      " handles a failed manual handoff without sending any keys to the unexpected window",
+    async (t) => {
+      const desk = desktop(t);
+      desk.stubborn = true;
+      desk.driver.focus = () =>
+        desk.barFocused ? 0 : desk.switchTo("foreign");
+      await desk.api.startSpeech(provider, false);
+      assert.equal(desk.api.voice, true);
+      assert.equal(desk.front, "foreign");
+      await say(desk, "Открой новую вкладку.");
+      assert.deepEqual(ends(desk), ["note"]);
+      assert.deepEqual(desk.sent, []);
+      await say(desk, "Открой Google Chrome!");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.equal(desk.api.voice, true);
+      desk.api.stop();
+    },
+  );
+
+  test(
+    provider +
+      " can take a fresh command after a failed provider turn and a locally spoken stop releases the session",
+    async (t) => {
+      const desk = desktop(t);
+      const client = await desk.api.startSpeech(provider);
+      await say(desk, "Опиши содержимое экрана.", 45);
+      assert.ok(desk.frames + desk.remote > 0);
+      assert.deepEqual(ends(desk), ["note"]);
+      assert.equal(desk.api.voice, true);
+      assert.ok(!client.closed);
+      await say(desk, "Запусти Гугл Хром.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      await say(desk, "Перестань слушать.", 45);
+      assert.equal(desk.api.voice, false);
+      assert.equal(client.closed, true);
+      await say(desk, "Открой Хром.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+    },
+  );
+
+  test(
+    provider +
+      " makes takeover a single cancelled turn without blocking the next utterance",
+    async (t) => {
+      const desk = desktop(t);
+      await desk.api.startSpeech(provider);
+      const pending = Promise.withResolvers();
+      await say(desk, pending.promise, 45);
+      desk.barFocused = true;
+      desk.api.barFocused();
+      await desk.tick();
+      pending.resolve("Открой Хром.");
+      await tick();
+      assert.deepEqual(desk.opened, []);
+      assert.equal(desk.api.voice, true);
+      assert.deepEqual(ends(desk), ["note"]);
+      assert.ok(!desk.ended[0].right);
+      await say(desk, "Открой Google Chrome.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.deepEqual(ends(desk), ["note", "done"]);
+      desk.api.stop();
+    },
+  );
+
+  test(
+    provider +
+      " does not resend a key when the model repeats it on an unchanged screen",
+    async (t) => {
+      const desk = desktop(t);
+      const client = await desk.api.startSpeech(provider);
+      desk.barFocused = false;
+      desk.front = "editor";
+      await desk.api.look();
+      const press = [{ action: "press", text: "right" }];
+      await client.act(press);
+      await desk.api.look();
+      await client.act(press);
+      assert.deepEqual(desk.sent, [["editor", "right"]]);
+      assert.equal(desk.api.voice, true);
+      assert.deepEqual(ends(desk), ["note"]);
+      assert.match(desk.ended[0].text, /повтор/i);
+      assert.ok(!desk.ended[0].right);
+      await say(desk, "Открой Хром.");
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.equal(desk.sent.length, 1);
+      desk.api.stop();
+    },
+  );
+}
+
+test("the exact Polish request opens the fixed YouTube homepage without model-provided URLs", async (t) => {
+  const desk = desktop(t);
+  await desk.api.run("Otwórz YouTube.");
+  assert.deepEqual(desk.opened, ["https://www.youtube.com/"]);
+  await desk.api.run("Otwórz YouTube i wyślij wiadomość");
+  assert.deepEqual(desk.opened, ["https://www.youtube.com/"]);
+});
+test("only submitting an active auto-listen draft offers to resume and Stop always revokes it", async (t) => {
+  for (const reason of ["typing", "manual", "settings", "disabled"]) {
+    const desk = desktop(t);
+    await desk.api.startSpeech("here");
+    if (reason === "disabled") desk.api.disableAutomatic();
+    desk.send("stop", reason === "manual" ? undefined : "typing");
+    assert.equal(desk.api.voice, false);
+    assert.equal(desk.api.resumeId, undefined);
+    if (reason === "settings") desk.send("stop", "settings");
+    desk.send("command", "9*9");
+    await tick();
+    const id = desk.api.resumeId;
+    assert.equal(typeof id, reason === "typing" ? "number" : "undefined");
+    assert.equal(desk.ended.at(-1).text, "9 × 9 = 81");
+    desk.send("stop");
+    assert.equal(
+      await desk.invoke("voice", true, undefined, id ?? 1),
+      undefined,
+    );
+    assert.equal(desk.api.voice, false);
+  }
+});
+test("a vision-only ChatGPT model offers Voice settings even after resetting the failed session", async (t) => {
+  const desk = desktop(t);
+  assert.equal(await desk.api.visionOnly(), undefined);
+  assert.equal(desk.api.voice, false);
+  assert.deepEqual(ends(desk), ["notice"]);
+  const last = desk.ended.at(-1);
+  assert.match(last.text, /speech into text/);
+  assert.equal(last.right.act, "settings");
+  assert.equal(last.right.page, "voice");
+  assert.equal(desk.remote + desk.frames, 0);
+});
+test("a typed monitor command changes only the work screen, and ambiguous requests cannot send a frame", async (t) => {
+  const desk = twoScreens(t);
+  desk.api.screenProbe();
+  assert.ok(desk.screens[1].selected);
+  await desk.api.run("Use the primary screen");
+  assert.ok(desk.screens[0].selected);
+  await desk.api.run("Что видно на экране 8?");
+  assert.ok(desk.screens[0].selected);
+  assert.equal(desk.ended.at(-1).kind, "note");
+  assert.equal(desk.frames + desk.remote, 0);
+  assert.equal(desk.question, undefined);
+  assert.deepEqual(desk.opened, []);
+  assert.deepEqual(desk.sent, []);
+});
+test("the bar can calculate without a connection or a shared screen", async (t) => {
+  const desk = desktop(t);
+  await desk.api.runDisconnected("4 * (2+5)");
+  assert.deepEqual(ends(desk), ["reply"]);
+  assert.equal(desk.ended.at(-1).text, "4 × (2 + 5) = 28");
+  assert.equal(desk.frames + desk.remote, 0);
+  assert.deepEqual(desk.sent, []);
+});
+
+test("a standalone local Windows app needs no target, typing and multi-step actions still do", async (t) => {
+  const desk = twoScreens(t);
+  const launch = { action: "open", text: "chrome" };
+  await desk.api.run("open Google Chrome");
+  assert.deepEqual(desk.opened, ["chrome"]);
+  await assert.rejects(
+    desk.api.act([launch, { action: "press", text: "enter" }], true),
+    /Paused/,
+  );
+  await assert.rejects(
+    desk.api.act([{ action: "type", text: "text" }], true),
+    /Paused/,
+  );
+  assert.deepEqual(desk.opened, ["chrome"]);
+  assert.deepEqual(desk.sent, []);
+});
+
+test("Enter can submit a standalone launch from the taskbar without a foreground target", async (t) => {
+  for (const stop of ["none", "key", "click", "stop"]) {
+    const desk = desktop(t);
+    desk.stubborn = true;
+    desk.gap = Infinity;
+    desk.front = null;
+    desk.barFocused = true;
+    if (stop === "key") desk.later(20, () => desk.down.add(A));
+    if (stop === "click") desk.later(20, () => desk.down.add(1));
+    if (stop === "stop") desk.later(20, () => desk.api.stop());
+    await submit(desk, "Запусти Гугл Хром");
+    assert.deepEqual(desk.opened, stop === "none" ? ["chrome"] : []);
+    assert.deepEqual(desk.sent, []);
+    assert.equal(desk.frames + desk.remote, 0);
+    if (stop === "none") assert.deepEqual(ends(desk), ["done"]);
+  }
+});
 test("a paused local lookup cannot start a new AI request", async (t) => {
   const text = "point to Save";
   for (const pause of [false, true]) {
@@ -277,6 +755,9 @@ test("a paused local lookup cannot start a new AI request", async (t) => {
 for (const [name, key] of [
   ["Hangul", 0x15],
   ["Play/Pause", 0xb3],
+  ["Mute", 0xad],
+  ["Volume", 0xaf],
+  ["Media next", 0xb0],
 ]) {
   test(`a latched ${name} key allows a typed request, a fresh press pauses it`, async (t) => {
     const desk = desktop(t);
@@ -336,6 +817,50 @@ test("a key command sent with the arrow waits for its window too", async (t) => 
   assert.equal(other.ended.length, 1);
   assert.notEqual(other.ended[0].kind, "done");
   assert.deepEqual(other.sent, []);
+});
+
+for (const via of ["arrow", "Enter"]) {
+  test(
+    "observation via " +
+      via +
+      " tolerates original Windows bar focus, never a new click or typing",
+    async (t) => {
+      for (const change of ["click", "type", "refocus", "key"]) {
+        const desk = desktop(t);
+        desk.bar.blur = desk.bar.hide = () => {};
+        desk.driver.focus = () => 0;
+        const question = "Describe my screen. Do not click or type.";
+        if (via === "arrow") await desk.api.run(question);
+        else await submit(desk, question);
+        assert.equal(desk.question, question);
+        await desk.tick();
+        assert.deepEqual(ends(desk), []);
+        if (change === "click") desk.clicks++;
+        if (change === "type") desk.api.barTyped({ type: "keyDown" });
+        if (change === "refocus") desk.api.barFocused();
+        if (change === "key") desk.down.add(A);
+        await desk.tick();
+        assert.deepEqual(ends(desk), ["paused"]);
+        assert.deepEqual(desk.sent, []);
+        desk.api.stop();
+      }
+    },
+  );
+}
+
+test("permission to observe is not permission to type into the retained bar", async (t) => {
+  const desk = desktop(t);
+  desk.bar.blur = desk.bar.hide = () => {};
+  desk.driver.focus = () => 0;
+  await submit(desk, "What is in this window?");
+  await desk.tick();
+  assert.deepEqual(ends(desk), []);
+  await assert.rejects(
+    desk.api.act([{ action: "type", text: "test" }]),
+    /Paused/,
+  );
+  assert.deepEqual(desk.sent, []);
+  desk.api.stop();
 });
 
 test("a bar that Windows won’t let go of still hands over", async (t) => {

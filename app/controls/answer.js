@@ -9,7 +9,20 @@ const bare = (text) =>
     .replace(/[’']/g, "")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
-const refusals = ["no", "cancel", "stop", "dont", "no thanks", "dont do it"];
+const refusals = [
+  "no",
+  "cancel",
+  "stop",
+  "dont",
+  "no thanks",
+  "dont do it",
+  "нет",
+  "отмена",
+  "отмени",
+  "стоп",
+  "остановись",
+  "не разрешать",
+];
 
 // “Allow” counts only as the whole sentence. Saying no is easier on purpose.
 function spokenAnswer(text, { yes, no }) {

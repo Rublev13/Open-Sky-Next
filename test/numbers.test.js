@@ -88,6 +88,138 @@ test("numbers accept exact commands, digits and spoken numbers, never model step
   assert.throws(() => validate([{ action: "numbers" }]), /Unsupported action/);
 });
 
+test("Russian numbered controls recognize exact local commands and reserve malformed picks", () => {
+  for (const lang of ["auto", "ru"]) {
+    const parse = (text, active = false) => numberCommand(text, active, lang);
+    assert.equal(parse("Покажи номера."), "show");
+    assert.equal(parse("Скрой номера"), "hide");
+    assert.equal(parse("Нажми 6!"), 6);
+    assert.equal(parse("Нажми номер сорок восемь."), 48);
+    assert.equal(parse("Нажми двадцать один", true), 21);
+    for (const bad of [
+      "Нажми 0",
+      "Нажми 07",
+      "Нажми 10 и 8",
+      "Нажми номер",
+      "Нажми сорок девять",
+      "Нажми 12.5",
+    ])
+      assert.equal(parse(bad), 0);
+    assert.equal(parse("Нажми ещё", true), 0);
+    assert.equal(parse("Нажми меню"), undefined);
+  }
+  assert.equal(numberCommand("Нажми 6", false, "en"), undefined);
+});
+
+test("exact button commands select one named native button through normal review", async (t) => {
+  for (const [text, name] of [
+    ["Нажми кнопку «Сохранить».", "Сохранить"],
+    ["Нажми на кнопку ОК", "ОК"],
+    ['Click the button named "Save".', "Save"],
+    ["Пожалуйста, нажми кнопку Отмена.", "Отмена"],
+  ]) {
+    const { numbers, events } = setup(t, [{ ...save, name }]);
+    const command = numberCommand(text, false, "auto");
+    assert.deepEqual(command, { button: name.toLowerCase() });
+    assert.equal(await numbers.run(command), "Done");
+    assert.deepEqual(events, [
+      ["matches", "a"],
+      ["review", "a", undefined],
+      ["press", "a"],
+    ]);
+    assert.equal(numbers.active, false);
+  }
+  for (const phrase of [
+    "Нажми кнопку",
+    "Нажми кнопку «Сохранить» и отправь",
+    "Click button named sk-secret",
+    "Нажми кнопку мой\nтекст",
+  ])
+    assert.equal(numberCommand(phrase), 0, phrase);
+  assert.equal(numberCommand("Нажми кнопку ОК", true), 0);
+  assert.equal(numberCommand("Не нажми кнопку ОК"), undefined);
+  assert.equal(numberCommand("Нажми кнопку ОК", false, "en"), undefined);
+  assert.throws(() => validate([{ action: "named", button: "OK" }]));
+});
+test("no guesses or mouse fallback for overlapping, missing, stale or unsent named controls", async (t) => {
+  const command = { button: "save" };
+  for (const list of [
+    [],
+    [save, other],
+    [save, { ...other, x: 100, name: "other" }],
+    [{ ...save, role: "link" }],
+    [{ ...save, name: "Save as" }],
+  ]) {
+    const { numbers, events } = setup(t, list);
+    assert.match(await numbers.run(command), /one button/);
+    assert.deepEqual(events, []);
+  }
+  const stale = setup(t, [save]);
+  stale.state.valid = false;
+  await assert.rejects(stale.numbers.run(command), /target changed/);
+  assert.deepEqual(stale.events, [["matches", "a"]]);
+  const unsent = setup(t, [save]);
+  unsent.state.onReview = () => {
+    unsent.state.valid = "unsent";
+  };
+  await assert.rejects(unsent.numbers.run(command), /target changed/);
+  assert.deepEqual(unsent.events.at(-1), ["press", "a"]);
+  const sensitive = setup(t, [{ ...save, name: "Удалить" }], "matters");
+  sensitive.state.allow = false;
+  await assert.rejects(
+    sensitive.numbers.run(numberCommand("Нажми кнопку удалить")),
+    /cancelled/,
+  );
+  assert.deepEqual(sensitive.events, [
+    ["matches", "a"],
+    ["review", "a", undefined],
+  ]);
+});
+test("an exact name filters before the 48 badges without overlooking any overlapping control", async (t) => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    ...save,
+    id: "id" + i,
+    name: i >= 58 ? "Save" : "Keep",
+    x: 40 + (i % 8) * 114,
+    y: 45 + Math.floor(i / 8) * 90,
+  }));
+  const { numbers, guard, events } = setup(t, many);
+  const show = numberCommand("Show numbers for Save.");
+  assert.deepEqual(show, { filter: "save" });
+  assert.deepEqual(numberCommand("Покажи номера для Сохранить", "", "ru"), {
+    filter: "сохранить",
+  });
+  assert.match(await numbers.run(show), /click 1/);
+  assert.deepEqual(
+    numbers.targets.map((t) => t.target.control.id),
+    ["id58", "id59"],
+  );
+  const positions = events.find(Array.isArray);
+  assert.equal(positions.length, 2);
+  assert.deepEqual(Object.keys(positions[0]), ["x", "y"]);
+  guard.reset(true);
+  assert.equal(await numbers.run(2), "Done");
+  assert.ok(
+    events.some(
+      (e) => Array.isArray(e) && e[0] === "review" && e[1] === "id59",
+    ),
+  );
+  assert.match(await numbers.run(2), /No matching/);
+  const overlap = setup(t, [save, { ...save, name: "Keep", id: "collision" }]);
+  assert.match(await overlap.numbers.run(show), /No supported/);
+  assert.ok(!overlap.numbers.active);
+});
+test("missing and unsafe number filters never go to a model or select a control", () => {
+  for (const text of [
+    "Show numbers for",
+    "show numbers for password",
+    "show numbers for abc@example.org",
+    "show numbers for " + "x".repeat(97),
+    "show numbers for Save\nand delete",
+    "Покажи номера для",
+  ])
+    assert.equal(numberCommand(text), 0, text);
+});
 test("Chinese number commands require a precise selection in either script", () => {
   for (const language of ["auto", "zh", "zh-Hans", "zh-Hant"]) {
     const parse = (text) => numberCommand(text, false, language);

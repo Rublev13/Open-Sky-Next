@@ -13,6 +13,9 @@ const { everywhere } = require("./visibility");
 const mac = process.platform === "darwin";
 const win = process.platform === "win32";
 const width = 250;
+function usable(menu) {
+  return menu && !menu.isDestroyed() && !menu.webContents.isDestroyed();
+}
 
 // The entries that make sense right now, in the order people look for them:
 // what needs fixing, Stop, then everything else.
@@ -67,14 +70,24 @@ class Presence {
     Object.assign(this, { state, choose, open, tr });
     this.tip = "Open Sky Next";
     ipcMain.on("menu:size", (event, height) => {
-      if (event.sender !== this.menu?.webContents) return;
+      if (
+        !usable(this.menu) ||
+        event.sender !== this.menu.webContents ||
+        this.quitting
+      )
+        return;
       if (Number.isFinite(height)) this.place(Math.ceil(height));
     });
     // Quitting closes every window. One that refuses would keep Opensky running
     // where nobody can see it, and no update could be installed.
     app.on("before-quit", () => (this.quitting = true));
     ipcMain.on("menu:choose", (event, id) => {
-      if (event.sender !== this.menu?.webContents) return;
+      if (
+        !usable(this.menu) ||
+        event.sender !== this.menu.webContents ||
+        this.quitting
+      )
+        return;
       this.menu.hide();
       if (typeof id === "string" && id) this.pick(id);
     });
@@ -209,21 +222,24 @@ class Presence {
     ]);
   }
   popup() {
-    if (this.menu?.isVisible()) return this.menu.hide();
+    if (this.quitting || !this.tray || this.tray.isDestroyed()) return;
+    if (usable(this.menu) && this.menu.isVisible()) return this.menu.hide();
     // A click on the icon also takes the focus away and hides the menu.
     if (Date.now() - (this.hidden || 0) < 250) return;
-    if (!this.menu || this.menu.isDestroyed()) this.createMenu();
+    if (!usable(this.menu)) this.createMenu();
+    const menu = this.menu;
     const show = () => {
+      if (this.quitting || menu !== this.menu || !usable(menu)) return;
       const state = this.state();
-      this.menu.webContents.send("menu:items", {
+      menu.webContents.send("menu:items", {
         platform: process.platform,
         state: state.text,
         kind: state.kind,
         items: entries(state),
       });
     };
-    if (this.menu.webContents.isLoading())
-      this.menu.webContents.once("did-finish-load", show);
+    if (menu.webContents.isLoading())
+      menu.webContents.once("did-finish-load", show);
     else show();
   }
   createMenu() {
@@ -249,17 +265,32 @@ class Presence {
     everywhere(menu);
     menu.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     menu.webContents.on("will-navigate", (event) => event.preventDefault());
-    menu.on("blur", () => menu.hide());
-    menu.on("hide", () => (this.hidden = Date.now()));
+    menu.on("blur", () => {
+      if (!menu.isDestroyed()) menu.hide();
+    });
+    menu.on("hide", () => {
+      if (menu === this.menu) this.hidden = Date.now();
+    });
+    menu.on("closed", () => {
+      if (menu === this.menu) this.menu = null;
+    });
     // If it can't load, the system's own menu still works.
     menu.webContents.on("did-fail-load", () => {
+      if (this.quitting || this.menu !== menu || menu.isDestroyed()) return;
       menu.destroy();
+      if (!this.tray || this.tray.isDestroyed()) return;
       this.tray?.popUpContextMenu(Menu.buildFromTemplate(this.template()));
     });
     menu.loadFile(path.join(__dirname, "menu.html"));
   }
   place(height) {
-    if (!this.menu || !this.tray) return;
+    if (
+      this.quitting ||
+      !usable(this.menu) ||
+      !this.tray ||
+      this.tray.isDestroyed()
+    )
+      return;
     this.menu.setBounds(
       beside(this.tray.getBounds(), { width, height }, (point) =>
         screen.getDisplayNearestPoint(point),

@@ -1,6 +1,6 @@
 # Open Sky Next product guide
 
-This guide retains the OpenSky 0.9.4 design reference and screenshots. The Open Sky Next notes below describe changes in 0.9.5. See the [fork README](README.md) for downloads and the [test report](docs/next-issues.md) for verification limits. The Windows preview has a separate profile and manual updates. Original release instructions and signatures apply only to upstream builds.
+This guide retains the OpenSky 0.9.4 design reference and screenshots. The Open Sky Next notes below describe changes through 0.9.6. See the [fork README](README.md) for downloads and the [test report](docs/next-issues.md) for verification limits. The Windows preview has a separate profile and manual updates. Original release instructions and signatures apply only to upstream builds.
 
 Everything Opensky does, in one place: what each feature is for, how it behaves, the rules it has to follow, what it looks like, where it works and which files make it happen.
 
@@ -220,6 +220,8 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 
 ## Your AI
 
+**Open Sky Next 0.9.6** checks the selected LM Studio instance before sending a frame. A loaded local vision model without tool training can use a validated JSON plan. Ollama can list installed vision models after unloading. Cloud tags are rejected in local mode. A static Windows proxy can be used for Codex and supported live sockets. The EU OpenRouter endpoint is optional. Only public model IDs and synthetic pixels are used by the connection tests.
+
 **Open Sky Next 0.9.5.** Opening the blank server form checks the two default loopback addresses for loaded LM Studio and Ollama models. Only a single matching server is suggested. Typed values take priority. A model can be entered manually if discovery fails. The vision test uses a synthetic image. The private model download can pause and the free-space check counts the bytes still needed. Switching to a stored API key rechecks it in the main process. Anthropic API keys have a separate provider. [Claude Code and Gemini CLI](docs/clients.md) can request individual desktop actions from a separate MCP process. Those clients handle their own sign-in.
 
 Opensky doesn’t have an AI of its own. You choose one, and you can change it whenever you like. There are four ways in, and each one ends with a model already picked.
@@ -351,6 +353,8 @@ Opensky can only see and click if your computer allows it. Each system does this
 
 ## The bar
 
+**Open Sky Next 0.9.6** uses the work area of the display holding the bar to resize settings and long responses. It refreshes the available height when the bar moves or the taskbar or Dock resizes. The desktop interface also follows the Russian system locale.
+
 The bar is Opensky, most of the time. It’s a small strip near the top of the screen, 240 by 42, in the color of the night sky. It gets bigger only when it has something to show, and it shrinks back.
 
 Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a Mac) and it opens and starts listening. Talk, or just type and it stops listening. Drag it where you like.
@@ -403,6 +407,10 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 
 ## Voice
 
+**Open Sky Next 0.9.6 on Windows x64** includes GigaAM v4 E2E-RNN-T. Russian and automatic language on a Russian system select it for local audio by default. Russian, English and automatic language can switch between this engine and Whisper. The user can test local transcription in Settings without issuing commands, or extend the silence window. Local speech works before the first ChatGPT request. Optional Gemini Live playback is silent by default. Enabling playback requires a physical confirmation for actions that need review.
+
+Local listening can resume after choosing a local connection or ChatGPT with local transcription and returning to the visible bar. Only a user who has voice and automatic listening enabled can trigger that path. Stopping, hiding, a dismissed setup session or a changed selection invalidates pending requests. Login startup stays quiet.
+
 On a Mac and on Windows, voice works as soon as you install Opensky. A speech program called Whisper is inside the app and turns what you say into text on your computer. It’s free and works offline, and your AI only gets the text.
 
 | Who hears you | When |
@@ -448,6 +456,10 @@ On a Mac and on Windows, voice works as soon as you install Opensky. A speech pr
 
 ## Built-in commands
 
+**Open Sky Next 0.9.6** supports Windows launches from fixed paths or app IDs, single-window minimize, maximize and restore, and switching the shared display. A specific app name identifies an unambiguous window on the selected monitor. An unqualified restore can use the last minimized window for up to a minute while the foreground remains unchanged. Model output cannot call these window state or display selection shortcuts.
+
+A local expression can be answered without a desktop action. On an explicit Calculator request, or the next expression within a minute of directly opening Calculator, the client can also display a simple integer calculation in a verified, blank Microsoft Calculator window. The follow-up never opens a new window. The answer remains in the bar if native execution is unavailable. An exact button name uses a single matching accessible button, normal review and revalidation. Number filtering applies before the badge limit.
+
 Opensky understands many short requests by itself. They run at once, don’t need an AI and don’t send a picture of your screen. They work even if you haven’t chosen an AI.
 
 | For | Try |
@@ -486,6 +498,8 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 **Code and tests.** [commands.js](app/commands.js), [shortcuts.js](app/shortcuts.js) for the phrases, [phrases.json](app/phrases.json) for other languages, and [windows-apps.js](app/windows-apps.js) for apps on Windows. Tests: [shortcuts](test/shortcuts.test.js), [core](test/core.test.js), [Windows apps](test/windows-apps.test.js).
 
 ## Seeing the screen
+
+**Open Sky Next 0.9.6** accepts an explicit, typed or locally transcribed display choice. It closes the old stream, discards pending steps and starts a fresh model context. A configured local voice session can keep its microphone while changing displays. The model sees only the selected display. Guarded targets use native pixels. The image sent to a model can be smaller. Small vision models may receive geometric color cues derived from the same pixels. These contain no accessibility names.
 
 **Open Sky Next 0.9.5.** Screen choices include physical resolution and display scale. Selection lasts until quit. A display change invalidates stale capture. Windows keeps the bar and review on the chosen work area and uses the visible frame of maximized windows when checking whether they span screens. The [display probe](scripts/check-displays.js) tests real display bounds and can optionally verify stream dimensions. It sends no pointer input.
 
@@ -619,6 +633,8 @@ This is how Opensky earns trust. It doesn’t ask about every click, because peo
 
 ## Stopping and taking over
 
+**Open Sky Next 0.9.6 on Windows** separates cancelling a single turn from turning off the microphone. In a visible ongoing local voice session or a ChatGPT voice session, a conflicting handoff or an uncertain change ends the current operation with feedback. A new utterance starts a new request. No click or key is automatically repeated. Stop, Escape, hiding, settings and loss of microphone access end listening. An explicit local stop phrase can end the session. Approval, display checks and protection against real keyboard and mouse input still apply.
+
 You never have to fight Opensky for your computer.
 
 | You do this | Opensky does this |
@@ -706,6 +722,8 @@ A way to click by voice without describing anything. Say “Show numbers” and 
 **Code and tests.** [numbers.js](app/controls/numbers.js). Tests: [numbers](test/numbers.test.js).
 
 ## Workflows
+
+**Open Sky Next 0.9.6** lets a user inspect the stored steps and required fields with `inspect workflow <name>` without replay or model inference. Saving and replaying apply the same validation to named controls.
 
 For something you do every day. Save up to eight built-in commands under a name, then run them together. You can leave a gap for something that changes, such as what to search for.
 

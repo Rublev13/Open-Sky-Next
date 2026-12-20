@@ -35,10 +35,21 @@ function isGnomeWayland(env) {
   );
 }
 
+// Mutter marks toolbar windows as non-movable. The draggable bar uses a
+// normal frameless window. The pointer overlay never takes focus.
+function gnomeWindow(role) {
+  return role === "overlay" ? { type: "toolbar" } : {};
+}
+
 // Match the portal's logical monitor rectangle exactly. Electron can expose
 // only one screen even if the user selected another in the system dialog.
 function portalDisplay(displays, selected) {
-  if (!selected || selected.positioned === false) return null;
+  if (!selected) return null;
+  if (
+    selected.positioned === false &&
+    (displays.length !== 1 || selected.x !== 0 || selected.y !== 0)
+  )
+    return null;
   const matches = displays.filter(({ bounds }) =>
     ["x", "y", "width", "height"].every(
       (key) => Number.isFinite(selected[key]) && bounds[key] === selected[key],
@@ -48,6 +59,9 @@ function portalDisplay(displays, selected) {
 }
 
 function portalSource(sources, displays, selected) {
+  // An Electron recording is a different stream. Require an explicit
+  // portal position as well as a unique OS display identifier.
+  if (selected?.positioned === false) return null;
   const display = portalDisplay(displays, selected);
   if (!display || !Number.isSafeInteger(display.id) || display.id < 0)
     return null;
@@ -184,9 +198,14 @@ class Portal {
               return ended("Invalid GNOME screen frame.");
             header = message;
           } else if (message.event === "ready") connected();
-          else if (message.event === "token") {
+          else if (message.event === "incomplete") {
+            // A partial grant cannot drive the desktop. Skip the stale
+            // restore token next time the person explicitly tries again.
+            this.chooseAgain = true;
+          } else if (message.event === "token") {
             try {
               this.token.save(message.token);
+              this.chooseAgain = false;
             } catch {
               // Sharing can continue. GNOME will ask again next time.
             }
@@ -202,7 +221,9 @@ class Portal {
     await Promise.race([ready, this.gone]);
     if (!current()) throw Error(failure || ENDED);
     this.contacted = true;
-    const { monitor } = await this.send("start", { token: this.token.load() });
+    const { monitor } = await this.send("start", {
+      token: this.chooseAgain ? null : this.token.load(),
+    });
     if (!current()) throw Error(ENDED);
     this.bounds = monitor;
     this.rest();
@@ -314,4 +335,11 @@ function gnome(options) {
     paste: () => portal.call("paste"),
   };
 }
-module.exports = { gnome, isGnomeWayland, portalDisplay, portalSource, Portal };
+module.exports = {
+  gnome,
+  isGnomeWayland,
+  gnomeWindow,
+  portalDisplay,
+  portalSource,
+  Portal,
+};

@@ -153,7 +153,7 @@ function createAdapter(lib) {
     saved = undefined;
   }
 
-  function run(target, press, signal, anchor) {
+  function run(target, press, signal, anchor, excluded = []) {
     const asking = target === "focus";
     const reading = target === null;
     const fail = reading || asking ? null : false;
@@ -198,11 +198,20 @@ function createAdapter(lib) {
       check();
       if (!trusted()) return fail;
       const desktop = own(system());
+      const covered = (x, y) =>
+        excluded.some(
+          (box) =>
+            x >= box.x &&
+            y >= box.y &&
+            x < box.x + box.width &&
+            y < box.y + box.height,
+        );
       function focus() {
         // The user is in a different app. Resolve the visible window at the
         // chosen point without raising it or sending a mouse event.
         let app, background;
         if (anchor) {
+          if (covered(anchor.x, anchor.y)) return null;
           const point = copy(hit, desktop, anchor.x, anchor.y);
           if (!point || timeout(point, 0.04)) return null;
           background = copy(attribute, point, key("AXWindow")) || point;
@@ -277,6 +286,7 @@ function createAdapter(lib) {
         };
       }
       function hitControl(el, x, y) {
+        if (covered(x, y)) return false;
         // Some AX providers hit the caption/icon inside a control. Do not
         // follow an interactive child, a different process or an overlay.
         const top = copy(hit, desktop, x, y);
@@ -421,9 +431,12 @@ function createAdapter(lib) {
     }
   }
   return {
-    snapshot: ({ signal, at } = {}) => run(null, false, signal, at),
-    matches: (target) => run(target ?? {}, false, target?.signal, target?.at),
-    press: (target) => run(target ?? {}, true, target?.signal, target?.at),
+    snapshot: ({ signal, at, excluded } = {}) =>
+      run(null, false, signal, at, excluded),
+    matches: (target) =>
+      run(target ?? {}, false, target?.signal, target?.at, target?.excluded),
+    press: (target) =>
+      run(target ?? {}, true, target?.signal, target?.at, target?.excluded),
     focus: ({ signal } = {}) => run("focus", false, signal),
     dispose,
   };

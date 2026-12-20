@@ -68,6 +68,54 @@ test("definitions survive a reload without persisting replay inputs", async (t) 
   await assert.rejects(run("run workflow find-text"), /not found/);
 });
 
+test("literal workflow targets must be replayable at save time", async (t) => {
+  const { run, actions, file } = setup(t);
+  for (const verb of ["click", "expect", "wait for"]) {
+    for (const name of [
+      "word ".repeat(18) + "buttons",
+      "menu\u200Bextra",
+      "password",
+    ]) {
+      await assert.rejects(
+        run("save workflow invalid " + JSON.stringify([verb + " " + name])),
+        /control name/,
+      );
+      assert(!fs.existsSync(file));
+    }
+    await run(
+      "save workflow good " +
+        JSON.stringify([verb + " " + "word ".repeat(18) + "button"]),
+    );
+    await run("delete workflow good");
+    fs.unlinkSync(file);
+  }
+  assert.deepEqual(actions, []);
+});
+test("workflow inspection reads and validates steps and input names without replay or values", async (t) => {
+  const { run, actions, guard, file } = setup(t);
+  await run(
+    'save workflow lookup ["find on page","type {{query}}","expect Save","click {{button}}"]',
+  );
+  const saved = fs.readFileSync(file, "utf8");
+  guard.read = guard.map = assert.fail;
+  assert.ok(isWorkflow("inspect workflow"));
+  for (const voice of [true, false]) {
+    const info = await run("inspect workflow lookup", voice);
+    assert.match(info, /query, button/);
+    assert.match(
+      info,
+      /1\. find on page\n2\. type \{\{query\}\}\n3\. expect Save .*during replay.*\n4\. click \{\{button\}\}/,
+    );
+    await assert.rejects(run("inspect workflow lookup with value", voice));
+    await assert.rejects(
+      run('inspect workflow lookup {"query":"value"}', voice),
+    );
+    assert.equal(fs.readFileSync(file, "utf8"), saved);
+  }
+  fs.writeFileSync(file, JSON.stringify({ lookup: ["type private"] }));
+  await assert.rejects(run("inspect workflow lookup"), /separate input/);
+  assert.deepEqual(actions, []);
+});
 test("bad definitions and missing or extra inputs fail before the first action", async (t) => {
   const { run, actions, file } = setup(t);
   for (const text of [

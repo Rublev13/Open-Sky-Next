@@ -1,5 +1,5 @@
-const { chineseCommands, spoken } = require("../commands");
-const { hit } = require("./map");
+const { chineseCommands, spoken, spokenRussian } = require("../commands");
+const { hit, cleanName } = require("./map");
 
 const words =
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
@@ -14,6 +14,16 @@ for (const tens of ["十", "二十", "三十", "四十"]) {
 }
 const limit = 48;
 const lifetime = 20000;
+const russian =
+  "ноль один два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать восемнадцать девятнадцать".split(
+    " ",
+  );
+for (const tens of ["двадцать", "тридцать", "сорок"])
+  russian.push(tens, ...russian.slice(1, 10).map((one) => tens + " " + one));
+
+function showNumbers(command) {
+  return command === "show" || typeof command?.filter === "string";
+}
 
 function selection(value, names) {
   const index = /^[1-9]\d?$/.test(value) ? Number(value) : names.indexOf(value);
@@ -32,6 +42,45 @@ function numberCommand(input, active = false, language) {
     if (active && /^(?:点击|點擊)/.test(phrase)) return 0;
   }
   const text = spoken(input);
+  const ru = language === undefined || language === "ru" || language === "auto";
+  // Only an explicit, literal button name. Reserve malformed, private or
+  // ambiguous choices here instead of turning them into a model guess.
+  const named =
+    /^click (?:the )?button named(?: (.*))?$/.exec(text) ||
+    (ru && /^нажми (?:на )?кнопку(?: (.*))?$/.exec(spokenRussian(text)));
+  if (named) {
+    if (active || /[\p{Cc}\p{Cf}]/u.test(input.trim())) return 0;
+    const name = cleanName(
+      (named[1] || "").replace(/^(?:«([^«»]+)»|"([^"]+)")$/, "$1$2"),
+    );
+    if (!name || /[«»"<>]|\s(?:and then|и затем|а потом) /u.test(name))
+      return 0;
+    return { button: name };
+  }
+  const filter =
+    /^show (?:the )?numbers for(?: (.*))?$/.exec(text) ||
+    (ru && /^покажи номера для(?: (.*))?$/.exec(text));
+  if (filter) {
+    if (/[\p{Cc}\p{Cf}]/u.test(input.trim())) return 0;
+    const name = cleanName(filter[1]);
+    return name ? { filter: name } : 0;
+  }
+  if (ru) {
+    if (/^покажи номера$/.test(text)) return "show";
+    if (/^(?:скрой|убери) номера$/.test(text)) return "hide";
+    const pick = /^нажми(?: (.*))?$/.exec(text);
+    if (pick) {
+      const value = (pick[1] ?? "").replace(/^номер /, "");
+      const choice = selection(value, russian);
+      if (choice) return choice;
+      if (
+        active ||
+        /^(?:номер(?: |$)|[+\-#№]?\d)/.test(pick[1]) ||
+        russian.includes(value.split(" ")[0])
+      )
+        return 0;
+    }
+  }
   if (/^show (?:the )?numbers$/.test(text)) return "show";
   if (/^hide (?:the )?numbers$/.test(text)) return "hide";
   const match = /^click (?:number )?(.+)$/.exec(text);
@@ -53,7 +102,7 @@ function numberCommand(input, active = false, language) {
 // readable. Otherwise it sits on the control's corner. Only the positions
 // (logical pixels) leave the main process.
 const half = 14;
-function layout(items, { width, height }) {
+function layout(items, { width, height }, filter) {
   const points = [],
     targets = [];
   const ordered = items
@@ -81,6 +130,8 @@ function layout(items, { width, height }) {
         y - half < r.bottom,
     );
   for (const [i, item] of ordered.entries()) {
+    // Keep the entire map for occlusion, hit testing and badge placement.
+    if (filter !== undefined && item.name.toLowerCase() !== filter) continue;
     if (hit(items, item.x, item.y) !== item) continue;
     const r = rects[i];
     const middle = (r.top + r.bottom) / 2;
@@ -121,12 +172,31 @@ class Numbers {
   }
   async run(command) {
     const { guard } = this;
-    if (command === "show") {
+    if (command?.button) {
       this.clear();
       const { signal } = guard;
       const items = await guard.map();
       if (signal.aborted) return;
-      const { points, targets } = layout(items, this.size());
+      const matches = items.filter(
+        (item) =>
+          item.role === "button" && item.name.toLowerCase() === command.button,
+      );
+      const [item] = matches;
+      if (matches.length !== 1 || hit(items, item.x, item.y) !== item)
+        return "I couldn't identify one button with that name. Try “show numbers”.";
+      // Bind native identity through review and press. A missing or stale
+      // control may never turn into a raw mouse click or a second model try.
+      await guard.select({ ...item, named: true });
+      signal.throwIfAborted();
+      await this.click({ action: "click", x: item.x, y: item.y });
+      return "Done";
+    }
+    if (showNumbers(command)) {
+      this.clear();
+      const { signal } = guard;
+      const items = await guard.map();
+      if (signal.aborted) return;
+      const { points, targets } = layout(items, this.size(), command.filter);
       if (!targets.length)
         return "No supported controls found in the active window.";
       this.targets = targets;
@@ -158,4 +228,4 @@ class Numbers {
     return "Done";
   }
 }
-module.exports = { Numbers, numberCommand };
+module.exports = { Numbers, numberCommand, showNumbers };

@@ -27,11 +27,17 @@ const aliases = {
   "web browser": "browser",
   "default browser": "browser",
   "google chrome": "chrome",
+  "brave browser": "brave",
   "mozilla firefox": "firefox",
   "microsoft edge": "edge",
   "microsoft word": "word",
   "microsoft excel": "excel",
   "microsoft teams": "teams",
+  "task manager": "taskmanager",
+  "microsoft paint": "paint",
+  "power point": "powerpoint",
+  "microsoft powerpoint": "powerpoint",
+  "telegram desktop": "telegram",
   "visual studio code": "vscode",
   "vs code": "vscode",
   finder: "files",
@@ -41,13 +47,34 @@ const aliases = {
   "photo booth": "camera",
   "apple music": "music",
 };
+const windowsAliases = new Map([
+  ["windows settings", "settings"],
+  ["windows calculator", "calculator"],
+  ["microsoft calculator", "calculator"],
+  ["windows notepad", "notepad"],
+  ["windows explorer", "files"],
+  ["windows task manager", "taskmanager"],
+  ["параметры", "settings"],
+  ["окно параметров", "settings"],
+  ["окно настроек", "settings"],
+  ["настройки системы", "settings"],
+]);
 // "Chrome", "Google Chrome.app" and "Safari" mean listed programs.
-function appName(text) {
+function appName(text, platform = process.platform) {
   const name = text
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ")
     .replace(/\.app$/, "");
+  if (platform === "win32") {
+    if (windowsAliases.has(name)) return windowsAliases.get(name);
+    const system =
+      /^(параметры|настройки|калькулятор|блокнот|проводник) (?:windows|виндовс|виндоус|винды)$/.exec(
+        name,
+      );
+    if (system)
+      return windowsAliases.get(system[1]) || russianApps.get(system[1]);
+  }
   return Object.hasOwn(aliases, name) ? aliases[name] : name;
 }
 // Every desktop driver accepts these chords.
@@ -148,9 +175,160 @@ function spoken(input) {
     .replace(/\s+/g, " ");
   return withoutCommandPrefix(text).replace(/,? please$/, "");
 }
+// A user's explicit limit applies across all tool calls in this turn. It
+// only narrows what a model may do. It never grants access to the desktop.
+const unconfirmedClick =
+  "I clicked once. I couldn’t confirm a change on the screen.";
+function singleClickLimit(input) {
+  if (typeof input !== "string") return;
+  const first = spoken(input)
+    .split(/[.!?]\s+/u)[0]
+    .replace(/^пожалуйста,?\s+/u, "");
+  const requested =
+    /^(?:(?:только\s+)?один раз\s+)?(?:нажми(?:те)?|кликни(?:те)?|щёлкни(?:те)?|щелкни(?:те)?)(?:\s|$)/u.test(
+      first,
+    ) && /(?:^|\s)один раз(?:\s|,|$)/u.test(first);
+  if (
+    !requested &&
+    !/^(?:single[- ]click|click\b.*\bonce\b|click\b.*\bone time\b)/u.test(first)
+  )
+    return;
+  let clicked = false;
+  return (steps) => {
+    const actions = steps.filter((s) => s.action !== "wait");
+    if (!actions.length) return;
+    if (
+      clicked ||
+      actions.length !== 1 ||
+      actions[0].action !== "click" ||
+      !Number.isFinite(actions[0].x) ||
+      !Number.isFinite(actions[0].y)
+    )
+      throw Error("Paused · You requested only one click.");
+    clicked = true;
+  };
+}
 const chineseCommands = (language = "auto") =>
   ["auto", "zh", "zh-Hans", "zh-Hant"].includes(language);
 const arrows = { 左: "left", 右: "right", 上: "up", 下: "down" };
+
+// Map full phrases to the same guarded operations as their English names.
+// Only launchers with fixed, known paths can be used without the model.
+const russianKeys = new Map([
+  ["открой новую вкладку", "new tab"],
+  ["новая вкладка", "new tab"],
+  ["следующая вкладка", "next tab"],
+  ["предыдущая вкладка", "previous tab"],
+  ["переключись на следующую вкладку", "next tab"],
+  ["переключись на предыдущую вкладку", "previous tab"],
+  ["открой адресную строку", "address bar"],
+  ["найди на странице", "find on page"],
+  ["выдели всё", "select all"],
+  ["выдели все", "select all"],
+  ["скопируй выделенный текст", "copy selected text"],
+  ["вернись назад", "go back"],
+]);
+const russianApps = new Map([
+  ["калькулятор", "calculator"],
+  ["calculator", "calculator"],
+  ["хром", "chrome"],
+  ["chrome", "chrome"],
+  ["гуглхром", "chrome"],
+  ["гуглохром", "chrome"],
+  ["гугло хром", "chrome"],
+  ["googlechrome", "chrome"],
+  ["диспетчер задач", "taskmanager"],
+  ["мой компьютер", "files"],
+  ["этот компьютер", "files"],
+  ["загрузки", "downloads"],
+  ["документы", "documents"],
+  ["рабочий стол", "desktop"],
+  ["изображения", "pictures"],
+  ["видео", "videos"],
+  ["телеграм", "telegram"],
+  ["телеграмм", "telegram"],
+  ["телегу", "telegram"],
+  ["ватсап", "whatsapp"],
+  ["ватсапп", "whatsapp"],
+  ["вотсап", "whatsapp"],
+  ["тимс", "teams"],
+  ["паинт", "paint"],
+  ["пэйнт", "paint"],
+  ["пейнт", "paint"],
+  ["пауэрпоинт", "powerpoint"],
+  ["пауэр поинт", "powerpoint"],
+  ["спотифай", "spotify"],
+  ["календарь", "calendar"],
+  ["камеру", "camera"],
+  ["почту", "mail"],
+  ["браузер", "browser"],
+  ["проводник", "files"],
+  ["блокнот", "notepad"],
+  ["настройки", "settings"],
+  ["настройки windows", "settings"],
+  ["стим", "steam"],
+  ["steam", "steam"],
+  ["брейв", "brave"],
+  ["brave", "brave"],
+  ["фаерфокс", "firefox"],
+  ["файрфокс", "firefox"],
+  ["firefox", "firefox"],
+  ["эдж", "edge"],
+  ["edge", "edge"],
+  ["microsoft edge", "edge"],
+  ["эксель", "excel"],
+  ["excel", "excel"],
+  ["ворд", "word"],
+  ["word", "word"],
+  ["vs code", "vscode"],
+  ["visual studio code", "vscode"],
+]);
+function spokenRussian(text) {
+  return text
+    .replace(/^(?:опен ?скай|опэн ?скай|оупен ?скай)(?: некст)?,? /u, "")
+    .replace(/^пожалуйста,? /, "")
+    .replace(/,? пожалуйста$/, "")
+    .replace(
+      /^((?:открой|открыть|запусти|запустить|сверни|свернуть|разверни|развернуть|восстанови|восстановить)),? (?:мне,? )?(?:пожалуйста,? )?(?:мне,? )?/,
+      "$1 ",
+    );
+}
+function russianApp(raw, platform) {
+  const name = raw
+    .replace(/^(?:программу|приложение) /, "")
+    .replace(/^(?:«([^«»]+)»|"([^"]+)")$/, "$1$2")
+    .replace(/^(?:браузер )?(?:(?:google|гугл) )?(?=хром$|chrome$)/, "")
+    .replace(/^майкрософт (?=ворд$|эксель$|эдж$|пауэрпоинт$)/, "");
+  const folder = name.startsWith("папку ");
+  const key = folder ? name.slice(6) : name;
+  const app = russianApps.get(key) || appName(key, platform);
+  if (folders.includes(app)) return app;
+  if (
+    !folder &&
+    (Object.hasOwn(programs, app) ||
+      (platform === "win32" && windowsApps.includes(app)))
+  )
+    return app;
+}
+function russianCommand(text, platform) {
+  text = spokenRussian(text);
+  if (russianKeys.has(text)) return shortcut(russianKeys.get(text), platform);
+  if (/^(?:сделай|скопируй) (?:скриншот|снимок экрана)$/.test(text))
+    return shortcut("take a screenshot", platform);
+  const scroll = /^(?:прокрути|пролистай|листай)( немного)? (вниз|вверх)$/.exec(
+    text,
+  );
+  if (scroll)
+    return shortcut(
+      "scroll " +
+        (scroll[2] === "вверх" ? "up" : "down") +
+        (scroll[1] ? " a little" : ""),
+      platform,
+    );
+  const open = /^(?:открой|запусти|открыть|запустить) (.+)$/.exec(text);
+  const app = open && russianApp(open[1], platform);
+  if (app) return { action: "open", text: app };
+}
 
 function local(input, language, platform = process.platform) {
   const typed = /^type ([\s\S]+)$/i.exec(input.trimStart());
@@ -168,28 +346,34 @@ function local(input, language, platform = process.platform) {
     if (arrow) return { action: "press", text: arrows[arrow[1]] };
   }
   const text = spoken(input);
-  const ru =
-    (!language || language === "auto" || language === "ru") &&
-    /^открой (.+)$/.exec(text);
+  // Speech recognition can switch alphabets in the middle of a product name.
+  // Only an entire, affirmative launch request qualifies. Never pass any
+  // of the spoken words on as arguments or as an executable path.
+  if (!language || language === "auto" || language === "ru") {
+    const request = russianCommand(text, platform);
+    if (request) return request;
+  }
   const pl =
     (!language || language === "auto" || language === "pl") &&
-    /^otw[oó]rz (.+)$/.exec(text);
-  const target = (ru || pl)?.[1];
+    /^(?:otw[oó]rz|uruchom) (.+)$/.exec(text);
+  const target = pl?.[1];
   if (target) {
-    if (target === (ru ? "новую вкладку" : "nową kartę"))
+    if (/^now[ąa] (?:kart[ęe]|zakładk[ęe])$/u.test(target))
       return shortcut("new tab", platform);
+    if (target === "kalkulator") return { action: "open", text: "calculator" };
     if (target === "firefox" && platform === "win32")
       return { action: "open", text: "firefox" };
     if (["chrome", "google chrome", "хром"].includes(target))
       return { action: "open", text: "chrome" };
-    if (target === (ru ? "блокнот" : "notatnik"))
-      return { action: "open", text: "notepad" };
+    if (target === "notatnik") return { action: "open", text: "notepad" };
   }
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
-    /^open (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(text);
+    /^(?:open|launch|start) (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(
+      text,
+    );
   if (open) {
-    const name = appName(open[1]);
+    const name = appName(open[1], platform);
     const kind = open[2];
     if (
       (kind !== "app" && folders.includes(name)) ||
@@ -233,10 +417,11 @@ function local(input, language, platform = process.platform) {
   return quickCommand(input, language);
 }
 
-// Only exact, single navigation commands can bypass a ChatGPT turn.
+// Only exact, single navigation commands and a local screenshot can bypass a ChatGPT turn.
 function navigation(step) {
   return (
     step?.action === "scroll" ||
+    step?.action === "copy_region" ||
     step?.action === "open" ||
     (step?.action === "press" &&
       /^(?:primary\+[0-9tfl=-]|ctrl\+(?:shift\+)?tab|pageup|pagedown|left|right|up|down)$/.test(
@@ -359,7 +544,15 @@ function validate(steps) {
     )
       throw Error("Invalid text");
     if (a === "open") {
-      const name = appName(s.text);
+      // Some providers use the localised label in open.text. Resolve only
+      // the same fixed app names we allow for a direct user command.
+      const name =
+        process.platform === "win32"
+          ? russianApp(
+              s.text.trim().toLowerCase().replace(/\s+/g, " "),
+              "win32",
+            )
+          : appName(s.text);
       if (!appNames.includes(name)) throw Error("Unsupported app");
       s.text = name;
     }
@@ -394,7 +587,11 @@ function validate(steps) {
 }
 module.exports = {
   chineseCommands,
+  spokenRussian,
+  russianApp,
   spoken,
+  singleClickLimit,
+  unconfirmedClick,
   withoutCommandPrefix,
   local,
   navigation,

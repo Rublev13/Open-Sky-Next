@@ -581,6 +581,7 @@ class Guard {
       signal.throwIfAborted();
       // Only a foreground button can fall back to the real pointer, and
       // only if the helper confirms it didn't send anything.
+      if (ok === "unsent" && item.named) stale();
       if (ok === "unsent" && background) throw Error(needsFocus);
       if (ok === "unsent")
         return { frame, target: item.target, unanswered: true };

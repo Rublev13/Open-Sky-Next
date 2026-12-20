@@ -1,9 +1,10 @@
 const ChatCompletions = require("./chat-completions");
 const { WhisperGateway } = require("./vercel");
 const { routerModels } = require("./providers");
+const { routerRoot } = require("./openrouter-region");
 
 async function catalog(request = fetch) {
-  const response = await request("https://openrouter.ai/api/v1/models", {
+  const response = await request(routerRoot() + "/models", {
     signal: AbortSignal.timeout(8000),
     redirect: "error",
   });
@@ -21,7 +22,9 @@ const quick = (model) =>
 class OpenRouter extends ChatCompletions {
   static stream = true;
   static label = "OpenRouter";
-  static endpoint = "https://openrouter.ai/api/v1/chat/completions";
+  static get endpoint() {
+    return routerRoot() + "/chat/completions";
+  }
   static headers = { "X-Title": "Open Sky Next" };
   static rate = 24000;
   options() {
@@ -37,7 +40,9 @@ class OpenRouter extends ChatCompletions {
 class OpenRouterText extends WhisperGateway {
   static stream = true;
   static label = OpenRouter.label;
-  static endpoint = OpenRouter.endpoint;
+  static get endpoint() {
+    return OpenRouter.endpoint;
+  }
   static headers = OpenRouter.headers;
   options() {
     return quick(this.model);

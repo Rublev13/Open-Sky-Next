@@ -17,6 +17,78 @@ test("a review cannot inherit the location of a bar on a different monitor", () 
   );
   assert.equal(layout.anchor(left).center, -960);
 });
+test("idle Ollama lists installed local vision models without loading weights or sending a picture", async (t) => {
+  const old = process.env.OPENSKY_OLLAMA_PORT;
+  t.after(() => {
+    if (old === undefined) delete process.env.OPENSKY_OLLAMA_PORT;
+    else process.env.OPENSKY_OLLAMA_PORT = old;
+  });
+  process.env.OPENSKY_OLLAMA_PORT = "19437";
+  const queried = [];
+  const request = async (url, init) => {
+    assert.ok(url.startsWith("http://127.0.0.1:19437/"));
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers?.Authorization, undefined);
+    if (url.endsWith("/api/ps")) return Response.json({ models: [] });
+    if (url.endsWith("/api/tags"))
+      return Response.json({
+        models: [
+          { name: "chat-only" },
+          { name: "qwen3-vl:2b-instruct" },
+          { name: "qwen3-vl:2b-instruct" },
+          { name: "remote", remote_model: "hosted" },
+          { name: "remote-hidden" },
+          { name: "bad cloud" },
+        ],
+      });
+    assert.ok(url.endsWith("/api/show"));
+    const body = JSON.parse(init.body);
+    assert.deepEqual(Object.keys(body), ["model"]);
+    queried.push(body.model);
+    return Response.json({
+      capabilities: body.model === "chat-only" ? ["completion"] : ["vision"],
+      remote_host: body.model === "remote-hidden" ? "cloud" : undefined,
+    });
+  };
+  const result = await inspectServer("http://localhost:19437", "", request);
+  assert.equal(result.connection, "ollama");
+  assert.equal(result.root, "http://127.0.0.1:19437/v1");
+  assert.deepEqual(result.models, [
+    { id: "qwen3-vl:2b-instruct", sees: null, installed: true },
+  ]);
+  assert.deepEqual(queried.sort(), [
+    "chat-only",
+    "qwen3-vl:2b-instruct",
+    "remote-hidden",
+  ]);
+});
+test("the native Ollama probe uses images with no key and checks a finished reply", async () => {
+  for (const reason of ["stop", "length"]) {
+    const result = await inspectServer(
+      "http://localhost:11434/v1",
+      "",
+      async (url, init) => {
+        if (url.endsWith("/api/ps"))
+          return Response.json({ models: [{ name: "qlocal" }] });
+        if (url.endsWith("/api/show"))
+          return Response.json({ capabilities: ["vision"] });
+        if (url.endsWith("/api/tags")) return Response.json({ models: [] });
+        assert.equal(url, "http://127.0.0.1:11434/api/chat");
+        const body = JSON.parse(init.body);
+        assert.equal(body.think, false);
+        assert.equal(body.stream, false);
+        assert.ok(body.messages[0].images[0]);
+        return Response.json({
+          done: true,
+          done_reason: reason,
+          message: { content: "Red blue" },
+        });
+      },
+    );
+    assert.equal(result.connection, "ollama");
+    assert.equal(result.models[0].sees, reason === "stop");
+  }
+});
 test("Ollama checks vision support and skips cloud instances before testing", async () => {
   const result = await inspectServer(
     "http://127.0.0.1:11434",
@@ -32,7 +104,12 @@ test("Ollama checks vision support and skips cloud instances before testing", as
       assert.equal(JSON.parse(init.body).model, "local-vl");
       if (url.endsWith("/api/show"))
         return Response.json({ capabilities: ["vision"] });
-      return vision();
+      assert.equal(url, "http://127.0.0.1:11434/api/chat");
+      return Response.json({
+        done: true,
+        done_reason: "stop",
+        message: { content: "Red blue" },
+      });
     },
   );
   assert.equal(result.connection, "ollama");

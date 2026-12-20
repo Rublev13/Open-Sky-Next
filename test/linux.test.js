@@ -74,13 +74,26 @@ test("X11 uses xdotool, other Wayland compositors never fall through to X11 inpu
   const { signal } = new AbortController();
   await driver.press("alt+tab", signal);
   await driver.type("hello", signal);
+  await driver.click({}, "right", 2);
+  await driver.scroll(200);
+  assert.equal(driver.approvalKeys, false);
   await assert.rejects(
     linux({ WAYLAND_DISPLAY: "wayland-0" }, exec).type("no"),
     /Hyprland/,
   );
   assert.deepEqual(calls, [
     ["xdotool", ["key", "--clearmodifiers", "alt+Tab"], undefined, signal],
-    ["xdotool", ["type", "--delay", "0", "--file", "-"], "hello", signal],
+    [
+      "xdotool",
+      ["type", "--clearmodifiers", "--delay", "0", "--file", "-"],
+      "hello",
+      signal,
+    ],
+    ["xdotool", ["click", "--clearmodifiers", "--repeat", "2", "3"]],
+    [
+      "xdotool",
+      ["click", "--clearmodifiers", "--repeat", "2", "--delay", "12", "5"],
+    ],
   ]);
   for (const name of ["ctrl+--help", "__proto__", "a+b", "alt+"])
     assert.throws(() => chord(name));

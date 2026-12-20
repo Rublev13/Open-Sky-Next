@@ -58,7 +58,7 @@ function alignWindowsPointer(target, current, screen, move, mode) {
   throw Error("Paused · The pointer moved off target");
 }
 
-// A Windows IME or media driver can leave Hangul/Kana or Play/Pause
+// A Windows IME or media driver can leave Hangul/Kana or a media key
 // reported down indefinitely. Only discount a state that predates the
 // request. The first release or fresh press ends the exception.
 function windowsKeyboard(read) {
@@ -72,16 +72,33 @@ function windowsKeyboard(read) {
   }
   held.begin = () => {
     latched.clear();
-    for (const key of [0x15, 0xb3]) if (read(key) < 0) latched.add(key);
+    if (read(0x15) < 0) latched.add(0x15);
+    // VK_VOLUME_MUTE through VK_MEDIA_PLAY_PAUSE. Releasing or newly
+    // pressing a key still makes it count, even during the same session.
+    for (let key = 0xad; key <= 0xb3; key++)
+      if (read(key) < 0) latched.add(key);
   };
   return held;
 }
 
 function* windowsKeys(held) {
-  for (let vk = 8; vk < 223; vk++) {
-    // VK_GAMEPAD_A through VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT are controller
-    // states. A separately mapped keyboard key still counts as typing.
-    if (vk >= 0xc3 && vk <= 0xda) continue;
+  for (let vk = 8; vk <= 0xe2; vk++) {
+    // Windows also reports reserved, unassigned and gamepad states here.
+    // Keep actual keyboard keys including the extra OEM keys on ISO layouts.
+    if (
+      vk === 0x0a ||
+      vk === 0x0b ||
+      vk === 0x0e ||
+      vk === 0x0f ||
+      vk === 0x5e ||
+      (vk >= 0x88 && vk <= 0x8f) ||
+      (vk >= 0x97 && vk <= 0x9f) ||
+      vk === 0xb8 ||
+      vk === 0xb9 ||
+      (vk >= 0xc1 && vk <= 0xda) ||
+      vk === 0xe0
+    )
+      continue;
     if (held(vk) < 0) yield vk;
   }
 }

@@ -139,6 +139,9 @@ function linux(env = process.env, exec = run) {
   }
   return {
     hypr,
+    // On X11 Electron signals key-down, while xdotool cannot prove that
+    // all keys in an approval chord are up before the approved action.
+    approvalKeys: hypr,
     wayland: waylandCommands(env, exec),
     launch,
     typing: () => false,
@@ -204,6 +207,7 @@ function linux(env = process.env, exec = run) {
       } else
         await exec("xdotool", [
           "click",
+          "--clearmodifiers",
           "--repeat",
           String(count),
           button === "right" ? "3" : "1",
@@ -217,6 +221,7 @@ function linux(env = process.env, exec = run) {
       else
         await exec("xdotool", [
           "click",
+          "--clearmodifiers",
           "--repeat",
           String(Math.abs(steps)),
           "--delay",
@@ -259,7 +264,7 @@ function linux(env = process.env, exec = run) {
       else
         await exec(
           "xdotool",
-          ["type", "--delay", "0", "--file", "-"],
+          ["type", "--clearmodifiers", "--delay", "0", "--file", "-"],
           text,
           signal,
         );

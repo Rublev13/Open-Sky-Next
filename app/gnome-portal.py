@@ -174,6 +174,31 @@ class Activity:
         return self.touched > 0 and now - self.touched < self.RECENT
 
 
+def selected_monitor(results):
+    """A screen alone doesn't grant remote keyboard or pointer access."""
+    devices = results.get("devices", 0)
+    if not isinstance(devices, int) or devices & (KEYBOARD | POINTER) != KEYBOARD | POINTER:
+        raise RuntimeError("Choose a display and turn on “Allow Remote Interaction”.")
+    streams = results.get("streams")
+    if (not isinstance(streams, (list, tuple)) or len(streams) != 1 or
+            not isinstance(streams[0], (list, tuple)) or len(streams[0]) != 2):
+        raise RuntimeError("Choose one display to share in GNOME.")
+    node, properties = streams[0]
+    if (type(node) is not int or not 0 < node < 2**32 or
+            not isinstance(properties, dict) or
+            properties.get("source_type", MONITOR) != MONITOR):
+        raise RuntimeError("Choose one display to share in GNOME.")
+    position = properties.get("position", (0, 0))
+    if (not isinstance(position, (list, tuple)) or len(position) != 2 or
+            not all(type(value) is int for value in position)):
+        raise RuntimeError("GNOME did not report a usable display position.")
+    size = properties.get("size")
+    if (not isinstance(size, (list, tuple)) or len(size) != 2 or
+            not all(type(value) is int and value > 0 for value in size)):
+        raise RuntimeError("GNOME did not report a usable display size.")
+    return node, properties
+
+
 class Desktop:
     def __init__(self, loop, emit):
         self.loop = loop
@@ -208,9 +233,16 @@ class Desktop:
             self.bus.signal_unsubscribe(subscription)
             self.waiting = None
             code, results = params.unpack()
-            # GNOME replaces the token each time, so keep it even when stopping.
-            if results.get("restore_token"):
-                self.emit({"event": "token", "token": results["restore_token"]})
+            # Keep rotated tokens even if Stop raced the reply. Never reuse
+            # an incomplete grant or replace a token on denial.
+            if code == 0 and interface == REMOTE and method == "Start":
+                try:
+                    selected_monitor(results)
+                except RuntimeError:
+                    self.emit({"event": "incomplete"})
+                else:
+                    if results.get("restore_token"):
+                        self.emit({"event": "token", "token": results["restore_token"]})
             if self.stopping:
                 self.session = results.get("session_handle", self.session)
                 self.finish()
@@ -326,12 +358,7 @@ class Desktop:
             )
 
         def started(results):
-            if results.get("devices", 0) & 3 != 3 or not results.get("streams"):
-                raise RuntimeError(
-                    "Turn on “Allow Remote Interaction” and choose a display "
-                    "when GNOME asks."
-                )
-            self.node, properties = results["streams"][0]
+            self.node, properties = selected_monitor(results)
             self.positioned = "position" in properties
             self.origin = properties.get("position", (0, 0))
             self.size = properties["size"]
@@ -482,6 +509,9 @@ class Desktop:
 
     def move(self, message):
         x, y = message["x"], message["y"]
+        if not (0 <= x - self.origin[0] < self.size[0] and
+                0 <= y - self.origin[1] < self.size[1]):
+            raise RuntimeError("Pointer outside the shared display.")
         self.target = (x, y)
         self.notify(
             "NotifyPointerMotionAbsolute",

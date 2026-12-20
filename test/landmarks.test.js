@@ -1,0 +1,73 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { landmarks, visualHint } = require("../app/controls/landmarks");
+function fixture(width = 800, height = 480) {
+  const pixels = Buffer.alloc(4 * width * height, 255);
+  const rect = (left, top, w, h, bgra) => {
+    for (let i = top; i < top + h; i++)
+      pixels.fill(
+        Buffer.from(bgra),
+        4 * (i * width + left),
+        4 * (i * width + left + w),
+      );
+  };
+  return {
+    rect,
+    getSize: () => ({ width, height }),
+    toBitmap: () => pixels,
+    read: () => landmarks({ width, height }, pixels),
+  };
+}
+const blue = [250, 48, 12, 255],
+  red = [24, 17, 218, 255],
+  neutral = [121, 121, 121, 255];
+test("rectangles keep independent X/Y scaling and tolerate text and rounding", () => {
+  for (const [w, h] of [
+    [800, 480],
+    [1440, 810],
+    [1080, 1920],
+    [3840, 2160],
+  ]) {
+    const f = fixture(w, h);
+    const x = Math.round(w * 0.7),
+      y = Math.round(h * 0.3);
+    f.rect(x - 100, y - 44, 200, 88, blue);
+    f.rect(x - 30, y - 7, 60, 14, neutral);
+    f.rect(20, 20, 80, 40, red);
+    const boxes = f.read();
+    assert.equal(boxes.length, 2);
+    const [, cx, cy] = boxes.find((b) => b[0] === "blue");
+    assert.ok(Math.abs(cx - 700) < 6 && Math.abs(cy - 300) < 6);
+    assert.ok(boxes.some((b) => b[0] === "red"));
+  }
+});
+test("no landmarks from grayscale, transparent overlays, fine lines, a solid background or noisy layouts", () => {
+  const f = fixture();
+  f.rect(0, 0, 800, 400, blue);
+  f.rect(20, 420, 70, 30, neutral);
+  f.rect(110, 420, 70, 30, [10, 20, 230, 30]);
+  f.rect(240, 420, 260, 6, red);
+  assert.deepEqual(f.read(), []);
+  for (let i = 0; i < 17; i++) f.rect(5 + i * 45, 440, 20, 20, red);
+  assert.deepEqual(f.read(), []);
+  assert.deepEqual(landmarks({ width: 1e6, height: 1e6 }, Buffer.alloc(0)), []);
+});
+test("optional cues use only the current frame and contain neither screen text nor executable actions", () => {
+  const f = fixture(),
+    data = "data:image/jpeg;base64,AA==";
+  f.rect(400, 96, 160, 96, blue);
+  const hint = visualHint(data, "Нажми синюю кнопку", () => f);
+  assert.match(hint, /\["blue",600,300\]/);
+  assert.doesNotMatch(hint, /Нажми|action|data:image/);
+  assert.equal(visualHint(data, "Read this document", assert.fail), "");
+  assert.equal(
+    visualHint("https://example.invalid", "Click blue", assert.fail),
+    "",
+  );
+  assert.equal(
+    visualHint(data, "Click blue", () => {
+      throw Error("No decoder");
+    }),
+    "",
+  );
+});

@@ -30,9 +30,17 @@ if (process.argv[2] === "--configure") {
       2,
     ) + "\n";
   fs.mkdirSync(path.join(dir, ".gemini"), { mode: 0o700 });
-  for (const name of [".mcp.json", ".gemini/settings.json"])
+  fs.mkdirSync(path.join(dir, ".agents"), { mode: 0o700 });
+  for (const name of [
+    ".mcp.json",
+    ".gemini/settings.json",
+    ".agents/mcp_config.json",
+  ])
     fs.writeFileSync(path.join(dir, name), config, { flag: "wx", mode: 0o600 });
-  console.log("Open this directory in Claude Code or Gemini CLI:", dir);
+  console.log(
+    "Open this directory in Claude Code, Antigravity CLI or Gemini CLI",
+    dir,
+  );
   return;
 }
 const env = { ...process.env };

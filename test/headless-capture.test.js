@@ -224,6 +224,25 @@ test("macOS uses CoreGraphics points and resizes with sips only when needed", as
   ]);
 });
 
+test("a denied Windows CLI capture reports the block without leaking the script or retrying", async () => {
+  let calls = 0;
+  const screen = createScreen({
+    platform: "win32",
+    native: {},
+    exec: async () => {
+      calls++;
+      throw Error("private diagnostic");
+    },
+  });
+  await assert.rejects(
+    screen.frame(),
+    (error) =>
+      /PowerShell.*permissions.*protection/.test(error.message) &&
+      !error.message.includes("private"),
+  );
+  await assert.rejects(screen.frame(AbortSignal.abort()), /Cancelled/);
+  assert.equal(calls, 1);
+});
 test("Windows captures through one PowerShell call in physical pixels", async () => {
   const native = {
     bounds: () => ({ x: 0, y: 0, width: 2880, height: 1800 }),

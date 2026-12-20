@@ -1,4 +1,47 @@
 const korean = {
+  "Loading the local model": "로컬 모델 불러오는 중",
+  "Checking the request": "요청 확인 중",
+  "Use an Anthropic API key only with Anthropic.":
+    "Anthropic API 키는 Anthropic에서만 사용하세요.",
+  "I clicked once. I couldn’t confirm a change on the screen.":
+    "한 번 클릭했어요. 화면의 변화를 확인하지 못했어요.",
+  "I couldn't identify one button with that name. Try “show numbers”.":
+    "이 이름과 일치하는 버튼을 하나로 특정할 수 없어요. “show numbers”를 사용해 보세요.",
+  "Play Gemini Live replies": "Gemini Live 답변 재생",
+  "Use headphones. Confirm actions with a click or keys.":
+    "헤드폰을 사용하세요. 클릭이나 키로 작업을 승인하세요.",
+  "Check your Gemini Live provider key.":
+    "Gemini Live 제공업체 키를 확인하세요.",
+  "Check your API key and access to this Live model.":
+    "API 키와 이 Live 모델의 접근 권한을 확인하세요.",
+  "Gemini Live rate limit reached. Try again shortly.":
+    "Gemini Live 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.",
+  "Gemini Live is temporarily unavailable. Try again shortly.":
+    "Gemini Live를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+  "Gemini Live request failed. Check model access and quota.":
+    "Gemini Live 요청에 실패했습니다. 모델 접근 권한과 할당량을 확인하세요.",
+  "Installed vision model. Loads on first use.":
+    "설치된 비전 모델입니다. 처음 사용할 때 로드됩니다.",
+  "No actions ran. Check the target and ask again.":
+    "실행된 작업이 없습니다. 대상을 확인하고 다시 요청하세요.",
+  "I couldn't confirm the last target. Check the screen and ask again.":
+    "마지막 대상을 확인하지 못했습니다. 화면을 확인하고 다시 요청하세요.",
+  "Disable model thinking": "모델 추론 끄기",
+  "For compatible Qwen servers": "호환되는 Qwen 서버용",
+  "Review on this PC": "이 PC에서 확인하세요",
+  "The approval window can be hidden on a stream. Review it on the PC or press Stop.":
+    "스트리밍 화면에 확인 창이 보이지 않을 수 있습니다. PC에서 확인하거나 중지를 누르세요.",
+  "Wait longer for speech": "말할 때 더 오래 기다리기",
+  "Give me time to finish a sentence": "문장을 끝낼 때까지 기다립니다",
+  "Test my microphone": "마이크 테스트",
+  "Local only. No desktop actions.":
+    "이 컴퓨터에서만 테스트하며 화면을 조작하지 않습니다.",
+  "Speech detected. Recognizing locally…":
+    "음성을 감지했습니다. 이 컴퓨터에서 인식 중입니다…",
+  "Microphone connected. Say the phrase above.":
+    "마이크가 연결되었습니다. 위 문구를 말하세요.",
+  "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.":
+    "Windows에서 이 화면을 캡처하지 못했습니다. Windows 화면 캡처 권한을 확인한 후 접근을 다시 테스트하세요.",
   "Open Sky Next did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Open Sky Next가 첫 부분을 했지만 끝났는지 알 수 없습니다. 화면을 확인한 뒤 다음 단계를 요청하세요.",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -795,6 +838,46 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "Loading the local model": "正在加载本地模型",
+  "Checking the request": "正在检查请求",
+  "Use an Anthropic API key only with Anthropic.":
+    "请仅在 Anthropic 使用 Anthropic API 密钥。",
+  "I clicked once. I couldn’t confirm a change on the screen.":
+    "已点击一次。无法确认屏幕是否有变化。",
+  "I couldn't identify one button with that name. Try “show numbers”.":
+    "无法唯一确定这个名称的按钮。请试试“显示编号”。",
+  "Play Gemini Live replies": "播放 Gemini Live 回复",
+  "Use headphones. Confirm actions with a click or keys.":
+    "请使用耳机。点击或按键确认操作。",
+  "Check your Gemini Live provider key.": "检查 Gemini Live 服务商密钥。",
+  "Check your API key and access to this Live model.":
+    "检查 API 密钥和此 Live 模型的访问权限。",
+  "Gemini Live rate limit reached. Try again shortly.":
+    "已达到 Gemini Live 速率限制。请稍后重试。",
+  "Gemini Live is temporarily unavailable. Try again shortly.":
+    "Gemini Live 暂时无法使用。请稍后重试。",
+  "Gemini Live request failed. Check model access and quota.":
+    "Gemini Live 请求失败。请检查模型访问权限和配额。",
+  "Installed vision model. Loads on first use.":
+    "已安装的视觉模型，首次使用时加载。",
+  "No actions ran. Check the target and ask again.":
+    "未执行任何操作。请确认目标后重试。",
+  "I couldn't confirm the last target. Check the screen and ask again.":
+    "无法确认最后一个目标。请查看屏幕后重试。",
+  "Disable model thinking": "关闭模型思考",
+  "For compatible Qwen servers": "适用于兼容的 Qwen 服务器",
+  "Review on this PC": "请在这台电脑上确认",
+  "The approval window can be hidden on a stream. Review it on the PC or press Stop.":
+    "直播中可能看不到确认窗口。请在电脑上查看或点击停止。",
+  "Wait longer for speech": "延长语音等待时间",
+  "Give me time to finish a sentence": "给我时间说完一句话",
+  "Test my microphone": "测试我的麦克风",
+  "Local only. No desktop actions.": "只在本机测试，不操作桌面。",
+  "Speech detected. Recognizing locally…": "检测到语音。正在本机识别…",
+  "Microphone connected. Say the phrase above.":
+    "麦克风已连接。请说出上面的短语。",
+  "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.":
+    "Windows 无法捕获此屏幕。请检查 Windows 的屏幕捕获权限，然后重新测试访问权限。",
   "Open Sky Next did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Open Sky Next 已完成第一部分，但无法确定是否已全部完成。请查看屏幕，然后提出下一步。",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -1589,6 +1672,46 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "Loading the local model": "正在載入本機模型",
+  "Checking the request": "正在檢查要求",
+  "Use an Anthropic API key only with Anthropic.":
+    "請只在 Anthropic 使用 Anthropic API 金鑰。",
+  "I clicked once. I couldn’t confirm a change on the screen.":
+    "已點按一次。無法確認螢幕是否有變化。",
+  "I couldn't identify one button with that name. Try “show numbers”.":
+    "無法唯一確定這個名稱的按鈕。請試試「顯示編號」。",
+  "Play Gemini Live replies": "播放 Gemini Live 回覆",
+  "Use headphones. Confirm actions with a click or keys.":
+    "請使用耳機。按一下或按鍵確認操作。",
+  "Check your Gemini Live provider key.": "檢查 Gemini Live 服務商金鑰。",
+  "Check your API key and access to this Live model.":
+    "檢查 API 金鑰和此 Live 模型的存取權限。",
+  "Gemini Live rate limit reached. Try again shortly.":
+    "已達到 Gemini Live 速率限制。請稍後再試。",
+  "Gemini Live is temporarily unavailable. Try again shortly.":
+    "Gemini Live 暫時無法使用。請稍後再試。",
+  "Gemini Live request failed. Check model access and quota.":
+    "Gemini Live 要求失敗。請檢查模型存取權限和配額。",
+  "Installed vision model. Loads on first use.":
+    "已安裝的視覺模型，首次使用時載入。",
+  "No actions ran. Check the target and ask again.":
+    "未執行任何操作。請確認目標後重試。",
+  "I couldn't confirm the last target. Check the screen and ask again.":
+    "無法確認最後一個目標。請查看螢幕後重試。",
+  "Disable model thinking": "關閉模型思考",
+  "For compatible Qwen servers": "適用於相容的 Qwen 伺服器",
+  "Review on this PC": "請在這台電腦上確認",
+  "The approval window can be hidden on a stream. Review it on the PC or press Stop.":
+    "串流中可能看不到確認視窗。請在電腦上查看或按下停止。",
+  "Wait longer for speech": "延長語音等候時間",
+  "Give me time to finish a sentence": "給我時間說完一句話",
+  "Test my microphone": "測試我的麥克風",
+  "Local only. No desktop actions.": "只在本機測試，不操作桌面。",
+  "Speech detected. Recognizing locally…": "偵測到語音。正在本機辨識…",
+  "Microphone connected. Say the phrase above.":
+    "麥克風已連接。請說出上方的短語。",
+  "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.":
+    "Windows 無法擷取此螢幕。請檢查 Windows 的螢幕擷取權限，然後重新測試存取權限。",
   "Open Sky Next did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
     "Open Sky Next 已完成第一部分，但無法確定是否已全部完成。請查看螢幕，然後提出下一步。",
   "Your voice and screen go to {service} until you stop. This can cost money.":
@@ -2382,14 +2505,835 @@ const traditionalChinese = {
     "本機模型超過 {seconds} 秒仍未回覆。請改用較小的模型或縮短請求。",
 };
 
+const russian = {
+  "Loading the local model": "Загружаю локальную модель",
+  "Checking the request": "Проверяю запрос",
+  "Use an Anthropic API key only with Anthropic.":
+    "Для Anthropic нужен ключ API Anthropic. Используйте его только на официальном сервере.",
+  "I clicked once. I couldn’t confirm a change on the screen.":
+    "Нажал один раз. Не удалось подтвердить изменение на экране.",
+  "I couldn't identify one button with that name. Try “show numbers”.":
+    "Не удалось выбрать одну кнопку с таким названием. Скажите «Покажи номера».",
+  "Play Gemini Live replies": "Озвучивать ответы Gemini Live",
+  "Use headphones. Confirm actions with a click or keys.":
+    "Используйте наушники. Подтверждение действий мышью или клавишами.",
+  "Check your Gemini Live provider key.":
+    "Проверьте ключ провайдера Gemini Live.",
+  "Check your API key and access to this Live model.":
+    "Проверьте ключ API и доступ к модели Live.",
+  "Gemini Live rate limit reached. Try again shortly.":
+    "Достигнут лимит Gemini Live. Повторите чуть позже.",
+  "Gemini Live is temporarily unavailable. Try again shortly.":
+    "Gemini Live временно недоступен. Повторите чуть позже.",
+  "Gemini Live request failed. Check model access and quota.":
+    "Запрос Gemini Live не удался. Проверьте доступ к модели и квоту.",
+  "Installed vision model. Loads on first use.":
+    "Модель с поддержкой изображений установлена. Загрузится при первом запросе.",
+  "No actions ran. Check the target and ask again.":
+    "Действия не выполнены. Проверьте, где находится нужный элемент, и повторите команду.",
+  "I couldn't confirm the last target. Check the screen and ask again.":
+    "Не удалось определить последний элемент. Проверьте экран и повторите команду.",
+  "Disable model thinking": "Отключить рассуждения",
+  "For compatible Qwen servers": "Для совместимых серверов Qwen",
+  "Review on this PC": "Проверьте запрос на ПК",
+  "The approval window can be hidden on a stream. Review it on the PC or press Stop.":
+    "Окно подтверждения может быть скрыто в трансляции. Проверьте действие на компьютере или нажмите «Стоп».",
+  "Wait longer for speech": "Дольше ждать окончания фразы",
+  "Give me time to finish a sentence": "Дайте мне договорить",
+  "Test my microphone": "Проверить микрофон",
+  "Local only. No desktop actions.":
+    "Локальная проверка без управления компьютером.",
+  "Speech detected. Recognizing locally…":
+    "Слышу речь. Распознаю на компьютере…",
+  "Microphone connected. Say the phrase above.":
+    "Микрофон подключён. Произнесите фразу выше.",
+  "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.":
+    "Windows не удалось захватить экран. Проверьте разрешения на захват экрана в Windows и повторите проверку.",
+  "Open Sky Next did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.":
+    "Open Sky Next выполнил первый шаг. Проверьте результат на экране и скажите, что сделать дальше.",
+  "Your voice and screen go to {service} until you stop. This can cost money.":
+    "До остановки сеанса ваш голос и изображение экрана передаются в {service}. Сервис может взимать плату.",
+  "Encrypted on {computer}. Only ever sent to Google. On its free plan, Google may use what you send to improve its products.":
+    "Ключ хранится на {computer} в зашифрованном виде и передаётся только Google. На бесплатном тарифе Google может использовать ваши данные для улучшения своих продуктов.",
+  "Checking for updates…": "Проверяю обновления…",
+  "Open Sky Next is up to date": "Установлена последняя версия Open Sky Next",
+  "You’re running {version}. No newer compatible download is available.":
+    "У вас версия {version}. Более новой совместимой версии пока нет.",
+  "Open Sky Next {version} is available":
+    "Доступна версия Open Sky Next {version}",
+  "Current version {version}. Download the update now? You’ll choose when to restart.":
+    "У вас версия {version}. Скачать обновление сейчас? Время перезапуска выберете сами.",
+  "Current version {version}. Open the release page to update this installation manually.":
+    "У вас версия {version}. Для ручной установки обновления откройте страницу релиза.",
+  "Update downloaded": "Обновление загружено",
+  "Stop what Open Sky Next is doing, then check for updates again to restart.":
+    "Остановите текущую задачу и повторите проверку обновлений для перезапуска.",
+  "Open Sky Next {version} is ready":
+    "Open Sky Next {version} готов к установке",
+  "A session is active": "Сеанс активен",
+  "Stop the session before restarting.": "Перед перезапуском остановите сеанс.",
+  "Couldn’t complete the update": "Не удалось обновить приложение",
+  "Check your connection or download a release from GitHub.":
+    "Проверьте подключение или скачайте новую версию с GitHub.",
+  "Download update": "Скачать обновление",
+  "View release": "Открыть релиз",
+  "View releases": "Все релизы",
+  "ChatGPT isn’t connected yet": "ChatGPT ещё не подключён",
+  "Nothing has changed. You can try again or choose another way.":
+    "Настройки остались прежними. Повторите попытку или выберите другой способ.",
+  "Sign in": "Войти",
+  "Choose another way": "Другой способ",
+  "Add the ChatGPT connector": "Подключить модуль ChatGPT",
+  "A small helper from OpenAI": "Небольшой модуль от OpenAI",
+  "Opens in your browser": "Откроется в браузере",
+  "Pick the best model on your plan": "Выбрать лучшую модель на вашем тарифе",
+  "Needs to see the screen and answer quickly":
+    "Нужна модель, которая видит экран и быстро отвечает",
+  "Connecting ChatGPT": "Подключение ChatGPT",
+  "Open Sky Next handles each of these for you.":
+    "Open Sky Next выполнит эти шаги автоматически.",
+  "{done} of {total} MB": "{done} из {total} МБ",
+  "{done} of {total} GB": "{done} из {total} ГБ",
+  Added: "Добавлено",
+  "ChatGPT is connected": "ChatGPT подключён",
+  "Open Sky Next picked {model}. You can change it in Settings.":
+    "Open Sky Next выбрал модель {model}. Её можно сменить в настройках.",
+  "Enough memory": "Достаточно оперативной памяти",
+  "Enough storage": "На диске достаточно места",
+  "Good at questions and simple steps. ChatGPT does better at longer tasks.":
+    "Подходит для вопросов и простых действий. С длинными задачами лучше справляется ChatGPT.",
+  Download: "Скачать",
+  "Private on {computer}": "Локально на {computer}",
+  "Your screen and voice stay here. Works offline once downloaded.":
+    "Голос и изображение экрана остаются на компьютере. После загрузки интернет не нужен.",
+  "Needs {size} GB": "Нужно {size} ГБ",
+  "Needs {size} GB free": "Нужно {size} ГБ на диске",
+  "Free {size} GB, then check again":
+    "Освободите {size} ГБ и повторите проверку",
+  "{size} GB free": "Свободно {size} ГБ",
+  "Continue while it downloads": "Продолжить во время загрузки",
+  Checking: "Проверка",
+  "The download stopped. What’s here is kept. Check your internet connection, then carry on.":
+    "Загрузка остановилась. Скачанная часть сохранена. Проверьте подключение к интернету и продолжите загрузку.",
+  "Check again": "Проверить снова",
+  Resume: "Продолжить",
+  Pause: "Приостановить",
+  "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.":
+    "Для этой модели нужен Open Sky Next под macOS или Windows. Можно подключить Ollama или другой сервер.",
+  "This model needs more memory than {computer} has. ChatGPT or an API key works well here.":
+    "Для модели не хватает памяти на {computer}. Здесь подойдёт ChatGPT или подключение по ключу API.",
+  "Paste a key": "Вставить ключ",
+  "Checking…": "Проверяю…",
+  "Not accepted": "Ключ отклонён",
+  "Encrypted on {computer}. Only ever sent to {service}, never to Open Sky Next.":
+    "Ключ хранится на {computer} в зашифрованном виде. Его получает только {service}. Серверы Open Sky Next его не получают.",
+  "Encrypted on {computer}. Only ever sent to the service it belongs to.":
+    "Ключ хранится на {computer} в зашифрованном виде и передаётся только своему сервису.",
+  "A few services use keys like this. Which one is yours from?":
+    "Такие ключи используют несколько сервисов. Кто выдал ваш ключ?",
+  "Open Sky Next doesn’t recognize this key. It works with keys from":
+    "Open Sky Next не распознал ключ. Поддерживаются ключи от",
+  "Works with keys from these. Choose one to get a key.":
+    "Выберите один из этих сервисов, чтобы получить ключ.",
+  "Paste your API key": "Вставьте ключ API",
+  "Open Sky Next works out who it’s from and suggests a model. You’ll find more in Settings.":
+    "Open Sky Next определит сервис и предложит модель. Другие модели доступны в настройках.",
+  "Server address": "Адрес сервера",
+  "Key, only if your server needs one": "Ключ, если он нужен серверу",
+  Connect: "Подключить",
+  "This address isn’t encrypted. Fine at home, but others on a shared network could see what’s sent.":
+    "Соединение без шифрования. В общей сети другие пользователи могут увидеть переданные данные.",
+  "Your screen and requests go only to this address. Voice stays on {computer}.":
+    "Запросы и снимки экрана передаются только по этому адресу. Голос остаётся на {computer}.",
+  Testing: "Проверка",
+  Connected: "Подключено",
+  "Can see your screen. Passed a quick test.":
+    "Видит экран. Проверка пройдена.",
+  "Can’t see pictures, so it can’t help on screen.":
+    "Модель не видит изображений и не сможет помочь с экраном.",
+  "Not tested yet.": "Ещё не проверено.",
+  "No answer from this address.": "Нет ответа по этому адресу.",
+  "No answer": "Нет ответа",
+  "Not connected": "Нет подключения",
+  "Nothing answered there. Check that the server is on, allows connections from other computers, and is on the same network.":
+    "Сервер не ответил. Убедитесь, что он запущен, принимает подключения с других компьютеров и доступен в вашей сети.",
+  "Anything that speaks the OpenAI API works, like Ollama, LM Studio or vLLM.":
+    "Подойдёт любой сервер с API, совместимым с OpenAI, например Ollama, LM Studio или vLLM.",
+  "Off. Open Sky Next can explain and point, but can’t click.":
+    "Выключено. Open Sky Next может объяснять и показывать, но не нажимать.",
+  "Off. Open Sky Next can’t find things on your screen.":
+    "Выключено. Open Sky Next не сможет искать объекты на экране.",
+  "Continue for now": "Пока пропустить",
+  "Open System Settings": "Системные настройки",
+  "Choose a screen": "Выберите экран",
+  "Screen to share until you quit": "Рабочий экран до выхода из программы",
+  "Main screen": "Основной экран",
+  "Screen {number}": "Экран {number}",
+  "Choose a screen in Settings → More.":
+    "Выберите экран в разделе «Настройки → Ещё».",
+  "Paused · Click the window on the shared screen, then carry on.":
+    "Пауза · Щёлкните нужное окно на выбранном экране и нажмите «Продолжить».",
+  "Open it from the tray": "Открывайте из трея",
+  "Other apps already use the usual shortcuts. You can choose your own keys in Settings.":
+    "Стандартные сочетания уже заняты. В настройках можно выбрать другое.",
+  "Call it from anywhere": "Вызов из любого приложения",
+  "Press {keys} together.": "Одновременно нажмите {keys}.",
+  "Try it for real": "Попробуйте сами",
+  "Follow the panel on your desktop.":
+    "Следуйте инструкциям на панели рабочего стола.",
+  "Voice through {service}": "Речь распознаёт {service}",
+  "Voice on {computer}": "Речь распознаётся на {computer}",
+  "Voice is off.": "Голос выключен.",
+  "No AI yet.": "Модель пока не выбрана.",
+  "Screen access": "Доступ к экрану",
+  "Screen access is off.": "Доступ к экрану выключен.",
+  "Open Sky Next is ready": "Open Sky Next готов",
+  "Press {keys} whenever you need it. It’s also in your menu bar and Dock.":
+    "Нажмите {keys}, чтобы вызвать приложение. Оно также доступно в строке меню и Dock.",
+  "Press {keys} whenever you need it. It’s also in your tray and taskbar.":
+    "Нажмите {keys}, чтобы вызвать приложение. Оно также доступно в трее и на панели задач.",
+  "Open it from the tray whenever you need it.":
+    "Открывайте приложение из трея в любое время.",
+  "Start using Open Sky Next": "Начать работу",
+  "Voice couldn’t start. You can skip this and type, then try again later.":
+    "Не удалось включить голос. Можно пропустить этот шаг, вводить текст и повторить попытку позже.",
+  "Heard {words}. Now try {phrase}.":
+    "Распознано «{words}». Теперь скажите «{phrase}».",
+  "It heard you": "Речь распознана",
+  "That happened on {computer}. The sound was never saved or sent.":
+    "Речь обработана на {computer}. Запись никуда не передавалась и не сохранялась.",
+  "There it is": "Получилось",
+  "Same keys to hide it. You can pick a different shortcut in Settings.":
+    "Тем же сочетанием можно скрыть окно. Клавиши меняются в настройках.",
+  "No answer, so Open Sky Next stopped": "Нет ответа. Действие отменено",
+  Stopped: "Остановлено",
+  "Open Sky Next waits 24 seconds, then cancels to be safe.":
+    "Если вы не ответите за 24 секунды, Open Sky Next отменит действие.",
+  "Everything is still as it was, in case you cancelled by accident.":
+    "Если вы отменили случайно, можно вернуться к запросу.",
+  Discard: "Отменить",
+  "Ask me again": "Спросить ещё раз",
+  "Did that work?": "Получилось?",
+  "Open Sky Next clicked, but nothing on screen changed. It stopped so it doesn’t click twice.":
+    "После щелчка экран не изменился. Open Sky Next остановился, чтобы не нажать дважды.",
+  "Look again": "Проверить ещё раз",
+  "Getting Open Sky Next {version}": "Загрузка Open Sky Next {version}",
+  "It restarts in a few seconds and keeps your settings.":
+    "Приложение перезапустится через несколько секунд. Настройки сохранятся.",
+  Restart: "Перезапустить",
+  "Setup isn’t finished": "Настройка не завершена",
+  "Some access is off": "Часть разрешений отключена",
+  "Moving the mouse": "Перемещаю курсор",
+  Clicking: "Нажимаю",
+  Typing: "Ввожу текст",
+  "Pressing keys": "Нажимаю клавиши",
+  Scrolling: "Прокручиваю",
+  "Taking a screenshot": "Делаю снимок экрана",
+  Recording: "Идёт запись",
+  Thinking: "Обдумываю",
+  "Checking the result": "Проверяю результат",
+  "Connecting to ChatGPT": "Подключаю ChatGPT",
+  "There isn’t enough free space for the ChatGPT connector.":
+    "Для модуля ChatGPT не хватает места на диске.",
+  "The ChatGPT connector didn’t arrive intact, so Open Sky Next threw it away. Try again.":
+    "Файл модуля ChatGPT повреждён. Open Sky Next удалил его. Попробуйте ещё раз.",
+  "The ChatGPT connector couldn’t be downloaded. Check your internet connection.":
+    "Не удалось скачать модуль ChatGPT. Проверьте подключение к интернету.",
+  "Sign-in timed out. Try again.":
+    "Время ожидания входа истекло. Попробуйте ещё раз.",
+  "Sign-in was cancelled.": "Вход отменён.",
+  "Sign-in cancelled.": "Вход отменён.",
+  "Turn on Voice first.": "Сначала включите голос.",
+  "That setting couldn’t be changed.": "Не удалось изменить настройку.",
+  "Open Sky Next couldn’t see the screen.":
+    "Open Sky Next не удалось получить изображение экрана.",
+  "Open Sky Next can’t turn this language into text on this computer yet. Type instead, or choose another language.":
+    "На этом компьютере пока нет распознавания речи для выбранного языка. Введите текст или выберите другой язык.",
+  "Your plan has no model that can see the screen yet.":
+    "На вашем тарифе пока нет моделей с поддержкой изображений.",
+  "None of its models can see pictures. Load one that can, or type its name.":
+    "Доступные модели не видят изображений. Загрузите модель с поддержкой изображений или введите её имя.",
+  "Couldn’t reach {service}. Check your internet connection, then try again.":
+    "Сервис {service} недоступен. Проверьте подключение к интернету и повторите попытку.",
+  "{service} didn’t accept the request. Check your access or try again.":
+    "Сервис {service} отклонил запрос. Проверьте доступ или попробуйте ещё раз.",
+  "This key can’t use that model. Choose another one.":
+    "Ключ не даёт доступа к этой модели. Выберите другую.",
+  "This server needs a key, or didn’t accept the one you entered.":
+    "Сервер требует ключ или отклонил введённый ключ.",
+  "This server didn’t list any models. Load one, or type its name.":
+    "Сервер не вернул список моделей. Загрузите модель или введите её имя.",
+  "Model name, if it isn’t listed": "Имя модели, если её нет в списке",
+  "The server didn’t accept “{name}”. Check the name.":
+    "Сервер отклонил «{name}». Проверьте имя модели.",
+  "“{name}” didn’t give a usable answer. Check the name, or try another model.":
+    "Модель «{name}» не дала подходящего ответа. Проверьте имя или попробуйте другую модель.",
+  "That model name can’t be used.": "Недопустимое имя модели.",
+  "It answers, but may not see pictures.":
+    "Отвечает, но может не распознавать изображения.",
+  "Sees your screen well, and answers quickly.":
+    "Хорошо видит экран и быстро отвечает.",
+  "Sees your screen well. Billed separately from ChatGPT.":
+    "Хорошо видит экран. Оплачивается отдельно от ChatGPT.",
+  "Better at long tasks. Costs more.":
+    "Лучше решает длинные задачи. Стоит дороже.",
+  "Hears you directly, so your voice goes to OpenAI.":
+    "Слышит вас напрямую. Звук передаётся в OpenAI.",
+  "Follows along live. Your voice and screen go to Google.":
+    "Следит за происходящим в реальном времени. Голос и экран передаются в Google.",
+  "The earlier version. Also hears you directly.":
+    "Предыдущая версия. Тоже слышит вас напрямую.",
+  "Your voice stays on this computer.": "Голос остаётся на этом компьютере.",
+  "Anthropic’s small, quick model.": "Компактная быстрая модель Anthropic.",
+  "Google’s quick model.": "Быстрая модель Google.",
+  "Your voice and screen go to OpenRouter and Google.":
+    "Голос и изображение экрана передаются в OpenRouter и Google.",
+  "Quick, and sees your screen well.": "Быстро отвечает и хорошо видит экран.",
+  "Better at long tasks. Uses more of your plan.":
+    "Лучше решает длинные задачи. Расходует больше лимита подписки.",
+  "The most capable. Uses the most of your plan.":
+    "Самая мощная модель. Расходует больше всего лимита.",
+  "Your server": "Ваш сервер",
+  "On-device AI": "Локальная модель",
+  "Use another AI": "Выбрать другую модель",
+  "Open Sky Next can’t hear you": "Open Sky Next вас не слышит",
+  "Check that the microphone is on and that Open Sky Next may use it. You can still type.":
+    "Проверьте, включён ли микрофон и разрешён ли доступ к нему для Open Sky Next. Можно ввести текст.",
+  "Open Sky Next isn’t allowed to click": "Open Sky Next не может нажимать",
+  "Turn on “Click and type” and Open Sky Next will finish this for you.":
+    "Включите «Нажатия и ввод», чтобы Open Sky Next смог завершить задачу.",
+  "Windows protects this window": "Windows защищает это окно",
+  "It’s running as administrator, so Open Sky Next can’t click here. You can do this step, then carry on.":
+    "Это окно запущено от имени администратора. Выполните этот шаг вручную и продолжите.",
+  "ChatGPT needs you to sign in": "Войдите в ChatGPT",
+  "Sign in to carry on. Your settings are still here.":
+    "Войдите, чтобы продолжить. Ваши настройки сохранены.",
+  "You’ve reached your {service} limit": "Лимит {service} исчерпан",
+  "It comes back when your plan resets. Quick commands still work.":
+    "Доступ вернётся после обновления лимита. Быстрые команды работают.",
+  "Check your credit with {service}, or try again soon. Quick commands still work.":
+    "Проверьте баланс в {service} или повторите попытку позже. Быстрые команды работают.",
+  "{service} didn’t accept your key": "Сервис {service} отклонил ключ",
+  "It may have been deleted or replaced. Paste a new one to carry on.":
+    "Возможно, ключ удалили или заменили. Вставьте новый, чтобы продолжить.",
+  "Paste a new key": "Вставить новый ключ",
+  "Can’t reach {service}": "Сервис {service} недоступен",
+  "Check your internet connection. Quick commands like “Scroll down” still work.":
+    "Проверьте интернет. Быстрые команды вроде «Прокрути вниз» по-прежнему работают.",
+  "Your server isn’t answering": "Сервер не отвечает",
+  "Check that {service} is open on {computer}.":
+    "Убедитесь, что {service} запущен на {computer}.",
+  "Check that it’s on and on the same network as {computer}.":
+    "Проверьте, включён ли сервер и доступен ли он по сети на {computer}.",
+  "The model isn’t here yet": "Модель ещё не загружена",
+  "The download needs to finish first. Quick commands already work.":
+    "Дождитесь загрузки. Быстрые команды уже работают.",
+  "Open the download": "Открыть загрузку",
+  "The model on {computer} stopped": "Модель на {computer} остановилась",
+  "Closing other large apps can help. Quick commands still work.":
+    "Попробуйте закрыть другие ресурсоёмкие приложения. Быстрые команды работают.",
+  "Not sent": "Не отправлено",
+  "Not paid": "Не оплачено",
+  "Nothing deleted": "Ничего не удалено",
+  "Nothing moved": "Ничего не перемещено",
+  "Not recorded": "Запись не велась",
+  "Not run": "Не выполнено",
+  "“Turn on dark mode”": "«Включи тёмную тему»",
+  "Turn on dark mode": "Включи тёмную тему",
+  "Dark mode is on": "Тёмная тема включена",
+  "Changes a setting without the hunt.":
+    "Меняет настройку, которую сложно найти.",
+  "“Where do I turn on captions?”": "«Где включить субтитры?»",
+  "Points to it on your screen.": "Показывает нужное место на экране.",
+  "“Where did I go over budget?”": "«Где я вышел за рамки бюджета?»",
+  "Where did I go over budget?": "Где я вышел за рамки бюджета?",
+  "Groceries and eating out": "Продукты и кафе",
+  "Reads the sheet in front of you and explains it.":
+    "Читает открытую таблицу и объясняет её содержимое.",
+  "“Put my screenshots in a folder”": "«Собери мои скриншоты в папку»",
+  "Put my screenshots in a folder": "Собери мои скриншоты в папку",
+  "Moved 9 screenshots": "Перемещено 9 скриншотов",
+  "Tidies up, and checks before it moves anything.":
+    "Наводит порядок и спрашивает перед перемещением.",
+  "“Fill in this form from the PDF”": "«Заполни эту форму данными из PDF»",
+  "Copies details from one window to another.":
+    "Переносит данные из одного окна в другое.",
+  "“What does this error mean?”": "«Что значит эта ошибка?»",
+  "Tells you in plain words, and what to do next.":
+    "Объясняет простыми словами и подсказывает следующий шаг.",
+  "You’re in control": "Вы управляете процессом",
+  "Say or press Stop at any time to end what Open Sky Next is doing.":
+    "В любой момент скажите «Стоп» или нажмите кнопку остановки.",
+  "Some access is still off": "Часть разрешений не выдана",
+  "You can turn it on now, or carry on and do it later.":
+    "Дайте разрешения сейчас или вернитесь к этому позже.",
+  "Let Open Sky Next help on screen": "Разрешите помощь на экране",
+  "macOS asks you to allow two things. Drag Open Sky Next into each list and you’re done.":
+    "macOS запросит два разрешения. Перетащите Open Sky Next в каждый список.",
+  "Your desktop asks once. Pick a screen, turn on remote interaction, then press Share.":
+    "Выберите экран, включите удалённое взаимодействие и нажмите «Поделиться».",
+  "This one happens on your real computer, and it’s easy to undo.":
+    "Действие выполняется на вашем компьютере. Его легко отменить.",
+  "Ask to switch it back whenever you like.":
+    "В любой момент можно попросить вернуть прежнюю настройку.",
+  "How do I make text bigger?": "Как увеличить текст?",
+  "Ask how, and it shows you where to click.":
+    "Задайте вопрос, и приложение подскажет, куда нажать.",
+  "Click it yourself, or ask Open Sky Next to do it.":
+    "Нажмите сами или попросите об этом Open Sky Next.",
+  "Before it moves, sends or buys anything, it checks with you.":
+    "Перед перемещением, отправкой или покупкой приложение спросит разрешения.",
+  "That’s all it takes": "Готово",
+  "Open Sky Next always asks before a step like that.":
+    "Перед таким шагом Open Sky Next всегда спрашивает разрешения.",
+  "Menu bar": "Строка меню",
+  Dock: "Dock",
+  Tray: "Трей",
+  Taskbar: "Панель задач",
+  "Any page": "Любая страница",
+  "Any app": "Любое приложение",
+  "Any keys": "Любые клавиши",
+  "Where you’re typing": "В месте ввода",
+  "Then “Click 6”": "Затем «Нажми 6»",
+  "To the clipboard": "В буфер обмена",
+  "Seconds of video": "Длина видео в секундах",
+  "The local model isn’t part of this version of Open Sky Next.":
+    "В этой версии Open Sky Next нет встроенной модели.",
+  "I couldn’t locate that control.": "Не удалось найти этот элемент.",
+  "Ask a follow-up…": "Уточните запрос…",
+  Send: "Отправить",
+  "That didn’t work": "Не получилось",
+  OK: "ОК",
+  "Recording, {now} of {total}": "Запись, {now} из {total}",
+  Answering: "Отвечаю",
+  "Press + below the list, then choose Open Sky Next. Finder shows where it is.":
+    "Нажмите «+» под списком и выберите Open Sky Next. Finder покажет, где находится приложение.",
+  "Drag Open Sky Next into the list": "Перетащите Open Sky Next в список",
+  "This turns on “Click and type”. Your Mac may ask for Touch ID.":
+    "Так вы разрешите нажатия и ввод. Mac может запросить Touch ID.",
+  "This turns on “See your screen”. If your Mac offers “Quit & Reopen”, choose it.":
+    "Так вы разрешите просмотр экрана. Если Mac предложит перезапустить приложение, согласитесь.",
+  "Not now": "Не сейчас",
+  "Add Open Sky Next to the list": "Добавьте Open Sky Next в список",
+  "Paused. You took over.": "Пауза. Вы взяли управление.",
+  Paused: "Пауза",
+  "Carry on": "Продолжить",
+  Later: "Позже",
+  "You can keep working.": "Можно продолжать работу.",
+  "Open Sky Next asks again": "Подтверждения снова включены",
+  "Open Sky Next asks less now": "Подтверждений станет меньше",
+  "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
+    "Теперь подтверждение нужно только для важных действий, например оплаты или удаления. Можно вернуть проверку каждого шага.",
+  "You switched AI, so it checks with you before anything that matters.":
+    "Вы сменили модель. Теперь Open Sky Next спросит разрешения перед важными действиями.",
+  Change: "Изменить",
+  Ready: "Готово",
+  "Finish setup": "Завершить настройку",
+  "Turn on microphone": "Включить микрофон",
+  "Turn on access": "Разрешить доступ",
+  "Stopped. Press Esc again to hide.":
+    "Остановлено. Ещё раз нажмите Esc, чтобы скрыть.",
+  "Opening {name}": "Открываю {name}",
+  "Saved to Movies": "Сохранено в «Фильмы»",
+  "Saved to Videos": "Сохранено в «Видео»",
+  "Choose a connection in Settings and save before sharing your screen.":
+    "В настройках выберите и сохраните подключение, затем разрешите доступ к экрану.",
+  "Didn’t catch that. Try again?": "Не расслышал. Повторите ещё раз.",
+  "Connecting to {service}": "Подключаюсь к {service}",
+  "Voice couldn’t start": "Не удалось включить голос",
+  "Type instead": "Ввести текст",
+  "Try again": "Повторить",
+  "Looking at your screen": "Смотрю на экран",
+  "Couldn’t find that on your screen.": "Не удалось найти это на экране.",
+  "Ask Open Sky Next": "Спросить Open Sky Next",
+  "Stop listening": "Перестать слушать",
+  "Settings…": "Настройки…",
+  "Check for updates": "Проверить обновления",
+  "this Mac": "этом Mac",
+  "this PC": "этом ПК",
+  "this computer": "этом компьютере",
+  Automatic: "Автоматически",
+  "Turned off by whoever manages this computer":
+    "Отключено администратором компьютера",
+  Help: "Справка",
+  "Turn on": "Включить",
+  On: "Вкл.",
+  Off: "Выкл.",
+  "To hear you": "Чтобы слышать вас",
+  "Click and type": "Нажатия и ввод",
+  "Only when you ask for something": "Только по вашему запросу",
+  "See your screen": "Просмотр экрана",
+  "To find the right button": "Чтобы находить нужную кнопку",
+  "To find the right button, and to check its work":
+    "Чтобы находить кнопки и проверять результат",
+  "Not set up yet": "Пока не настроено",
+  "Signed in": "Вход выполнен",
+  "On {computer}": "На {computer}",
+  "Key from {variable}": "Ключ из {variable}",
+  "Key saved on {computer}": "Ключ сохранён на {computer}",
+  "Your AI": "Ваша модель",
+  Voice: "Голос",
+  "Heard by {service}": "Вас слышит {service}",
+  "Turned into text on {computer}": "Речь распознаётся на {computer}",
+  "Ask before": "Подтверждения",
+  Access: "Разрешения",
+  "Something is off": "Есть ограничения",
+  "Everything is on": "Все разрешения выданы",
+  Shortcut: "Горячие клавиши",
+  "Not set": "Не задано",
+  "Show Open Sky Next in": "Где показывать Open Sky Next",
+  Both: "В обоих местах",
+  "Open at login": "Запускать при входе в систему",
+  More: "Ещё",
+  "Version {version}": "Версия {version}",
+  "The one you chose": "Ваш выбор",
+  Switch: "Сменить",
+  "Switch AI": "Сменить модель",
+  Suggested: "Рекомендуем",
+  "More models": "Другие модели",
+  Speed: "Скорость",
+  "Fast uses more of your plan": "Быстрый режим расходует больше лимита",
+  Normal: "Обычная",
+  Fast: "Быстрая",
+  "Live conversation": "Живой разговор",
+  "Your voice and screen go to {service} while you talk":
+    "Во время разговора голос и экран передаются в {service}",
+  "Follows along as you talk. Costs more.":
+    "Следит за происходящим во время разговора. Стоит дороже.",
+  "Looking…": "Ищу…",
+  "Search models": "Поиск моделей",
+  "Nothing found. Only models that can see are listed.":
+    "Ничего не найдено. В списке только модели с поддержкой изображений.",
+  "Uses the plan you already have": "Работает с вашей подпиской",
+  "Private and free. One 1.9 GB download.":
+    "Бесплатно и локально. Нужно скачать 1,9 ГБ.",
+  "API key": "Ключ API",
+  "OpenAI, Google, OpenRouter, Vercel and more":
+    "OpenAI, Google, OpenRouter, Vercel и другие",
+  "OpenAI, Google, OpenRouter, Vercel and more.":
+    "OpenAI, Google, OpenRouter, Vercel и другие.",
+  "Your own server": "Свой сервер",
+  "On your network or online": "В локальной сети или интернете",
+  "Your current AI stays connected until the new one works.":
+    "Текущая модель останется подключённой до успешной проверки новой.",
+  "Say it instead of typing": "Голосовой ввод",
+  "You can still type": "Можно по-прежнему вводить текст",
+  "Start listening when Open Sky Next opens":
+    "Слушать при открытии Open Sky Next",
+  "{service} hears you directly while you talk.":
+    "Во время разговора {service} слышит вас напрямую.",
+  "Turn speech into text on {computer}": "Распознавать речь на {computer}",
+  "The sound is never saved or sent":
+    "Звук не сохраняется и никуда не отправляется",
+  "Off. ChatGPT hears you directly.": "Выключено. ChatGPT слышит вас напрямую.",
+  "This ChatGPT model can’t hear you. Open Settings → Voice and turn speech into text on this computer.":
+    "Эта модель ChatGPT не принимает звук. В разделе «Настройки → Голос» включите распознавание речи на компьютере.",
+  "Speech is turned into text on {computer}. The sound is never saved or sent.":
+    "Речь распознаётся на {computer}. Звук не сохраняется и никуда не отправляется.",
+  "Search {count} languages": "Поиск языков ({count})",
+  "Search languages": "Поиск языка",
+  "Switches as you do": "Определять язык автоматически",
+  "Typing only": "Только текст",
+  "No language with that name.": "Язык с таким названием не найден.",
+  "Moving, sending, buying, deleting or recording.":
+    "Перемещение, отправка, покупка, удаление и запись.",
+  "Moving, sending, buying, deleting":
+    "Перемещение, отправка, покупка, удаление",
+  "Every click and keystroke": "Каждое нажатие мыши или клавиши",
+  "Slower. You approve each step.": "Медленнее. Вы подтверждаете каждый шаг.",
+  Never: "Никогда",
+  "Never asks": "Без подтверждений",
+  "Open Sky Next acts without checking with you.":
+    "Open Sky Next работает без подтверждения действий.",
+  "A wrong click could send, buy or delete something. Stop still works at any time.":
+    "Ошибочный щелчок может привести к отправке, покупке или удалению. Вы всегда можете остановить работу.",
+  "You can always say or press Stop.":
+    "В любой момент можно сказать «Стоп» или нажать кнопку остановки.",
+  "The test stays on {computer}.": "Проверка проходит на {computer}.",
+  "Test everything": "Проверить всё",
+  "Testing…": "Проверяю…",
+  "Tested just now. Everything works.": "Только что проверено. Всё работает.",
+  "Your desktop doesn’t let apps set this. Add a shortcut in its keyboard settings that opens Open Sky Next.":
+    "Система не разрешает приложениям задавать сочетания клавиш. Добавьте сочетание для запуска Open Sky Next в настройках клавиатуры.",
+  "Opens and hides Open Sky Next from any app.":
+    "Открывает и скрывает Open Sky Next в любом приложении.",
+  "What you can say": "Что можно сказать",
+  "Quick commands that skip your AI": "Быстрые команды без обращения к модели",
+  Instructions: "Инструкции",
+  "How Open Sky Next should work with you":
+    "Как Open Sky Next должен с вами работать",
+  "Pause when I move the mouse": "Пауза при движении мыши",
+  Easily: "Сразу",
+  Less: "Реже",
+  "Slower mouse": "Замедлить курсор",
+  "So you can follow along": "Чтобы было проще следить за действиями",
+  "Share button names": "Передавать названия кнопок",
+  "Helps your AI find things. Names can include private text.":
+    "Помогает модели искать элементы. Названия могут содержать личные данные.",
+  Updates: "Обновления",
+  "Set up again": "Настроить заново",
+  "These happen right away, without your AI.":
+    "Эти команды выполняются сразу, без обращения к модели.",
+  "For example: use metric units, and keep emails short.":
+    "Например, используйте метрические единицы и пишите короткие письма.",
+  "Sent to {service} with your requests. Don’t put passwords here.":
+    "Передаётся в {service} вместе с запросами. Не указывайте пароли.",
+  Save: "Сохранить",
+  "Check every day": "Проверять ежедневно",
+  "Open Sky Next keeps itself up to date":
+    "Open Sky Next обновляется автоматически",
+  "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.":
+    "Раз в день приложение загружает обновления с GitHub и устанавливает их при выходе. GitHub видит ваш IP-адрес. Команды и действия туда не передаются.",
+  "This copy can’t update itself. Download the new one.":
+    "Автообновление недоступно. Скачайте новую версию.",
+  "Update automatically": "Обновлять автоматически",
+  "Restart to update": "Перезапустить и обновить",
+  "Open Sky Next checks for updates": "Open Sky Next проверяет обновления",
+  "Once a day, it asks GitHub if there’s a new version. GitHub sees your internet address, but nothing you say or do.":
+    "Раз в день приложение проверяет наличие новой версии на GitHub. GitHub видит ваш IP-адрес. Команды и действия туда не передаются.",
+  "Keep on": "Оставить",
+  "Turn off": "Выключить",
+  "Check now": "Проверить",
+  "switching keyboards": "смена раскладки",
+  "Hold Control, Option or Command and press another key with it.":
+    "Удерживая Control, Option или Command, нажмите ещё одну клавишу.",
+  "{app} already uses this one. Pick another.":
+    "Сочетание занято приложением {app}. Выберите другое.",
+  "Another app already uses this one. Pick another.":
+    "Сочетание занято другим приложением. Выберите другое.",
+  "Keep {keys}": "Оставить {keys}",
+  "Press the keys you want": "Нажмите нужные клавиши",
+  "Use Control, Option or Command with another key.":
+    "Используйте Control, Option или Command с другой клавишей.",
+  "Use Ctrl or Alt with another key.":
+    "Используйте Ctrl или Alt с другой клавишей.",
+  Back: "Назад",
+  "Step {now} of {total}": "Шаг {now} из {total}",
+  "Your computer, by voice": "Управляйте голосом",
+  "Say what you want, or type it. Open Sky Next sees your screen and does the clicking.":
+    "Скажите или напишите, что сделать. Open Sky Next увидит экран и нажмёт нужные кнопки.",
+  "Set up Open Sky Next": "Настроить Open Sky Next",
+  "Voice needs one more step": "Осталось настроить голос",
+  "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.":
+    "В Linux пока нет встроенного распознавания речи. Настройте его по инструкции или используйте текст.",
+  "Open the guide": "Открыть инструкцию",
+  "Type for now": "Пока вводить текст",
+  "The microphone is off": "Микрофон выключен",
+  "Microphone is off": "Микрофон выключен",
+  "Wrong button? Easy to fix. macOS only asks once, so the switch is now in System Settings. Open Sky Next takes you straight to it.":
+    "macOS запрашивает доступ один раз. Теперь разрешить доступ можно в системных настройках. Open Sky Next откроет нужный раздел.",
+  "Windows keeps the switch in Settings. Open Sky Next takes you straight to it.":
+    "Доступ меняется в параметрах Windows. Open Sky Next откроет нужный раздел.",
+  "Let Open Sky Next hear you": "Разрешите доступ к микрофону",
+  "Press the button, then choose Allow when your Mac asks. Your speech turns into text right on this Mac.":
+    "Нажмите кнопку и выберите «Разрешить», когда Mac запросит доступ. Речь распознаётся на этом Mac.",
+  "Press the button and start talking. Your speech turns into text right on this computer.":
+    "Нажмите кнопку и начните говорить. Речь распознаётся на этом компьютере.",
+  "Continue without voice": "Продолжить без голоса",
+  "Open Microphone Settings": "Настройки микрофона",
+  "Things you can say": "Примеры команд",
+  "Say {phrase}": "Скажите «{phrase}»",
+  "Type {phrase}": "Введите «{phrase}»",
+  "Go ahead. It’s listening.": "Говорите, я слушаю.",
+  Skip: "Пропустить",
+  "Nothing yet. Check that the right microphone is selected, or skip this.":
+    "Звука пока нет. Проверьте, выбран ли нужный микрофон, или пропустите этот шаг.",
+  "Choose your AI": "Выберите модель",
+  "It reads your screen and works out the steps. You can switch any time.":
+    "Она увидит экран и определит порядок действий. Модель можно сменить в любое время.",
+  "Use ChatGPT": "Использовать ChatGPT",
+  "Sign in with the account you have. Requests count toward your plan.":
+    "Войдите в свою учётную запись. Запросы расходуют лимит подписки.",
+  "Best for most people": "Рекомендуем",
+  "Keep it on {computer}": "Локально на {computer}",
+  "Use an API key": "Использовать ключ API",
+  "Connect your own server": "Подключить свой сервер",
+  "On your network or online, if it’s OpenAI compatible.":
+    "Любой сервер в сети или интернете с API, совместимым с OpenAI.",
+  "Keep {service}": "Оставить {service}",
+  "Decide later": "Решить позже",
+  "Only when it matters": "Только для важных действий",
+  "Click “{name}”?": "Нажать «{name}»?",
+  "Double-click “{name}”?": "Дважды нажать «{name}»?",
+  "Right-click “{name}”?": "Нажать правой кнопкой на «{name}»?",
+  "Open Sky Next will press {keys} in {app}.":
+    "Open Sky Next нажмёт {keys} в приложении {app}.",
+  "Open Sky Next will press {keys}.": "Open Sky Next нажмёт {keys}.",
+  "Open Sky Next will click “{name}” in {app}.":
+    "Open Sky Next нажмёт «{name}» в приложении {app}.",
+  "Open Sky Next will click “{name}”.": "Open Sky Next нажмёт «{name}».",
+  "Open Sky Next can’t read what this button does. Check the picture first.":
+    "Не удалось определить назначение кнопки. Сначала проверьте снимок.",
+  "Pay for this?": "Оплатить?",
+  "Don’t pay": "Не оплачивать",
+  "Delete this?": "Удалить?",
+  "Keep it": "Оставить",
+  "Send this?": "Отправить?",
+  "Don’t send": "Не отправлять",
+  "Run this command?": "Выполнить команду?",
+  "Don’t run": "Не выполнять",
+  "Move or rename this?": "Переместить или переименовать?",
+  "Record your screen for {seconds} seconds?": "Записать экран на {seconds} с?",
+  "Video only, no sound. It saves to your Movies folder.":
+    "Видео без звука сохранится в папке «Фильмы».",
+  "Video only, no sound. It saves to your Videos folder.":
+    "Видео без звука сохранится в папке «Видео».",
+  "Copy a picture of your screen?": "Скопировать снимок экрана?",
+  "It replaces what’s on your clipboard.":
+    "Он заменит содержимое буфера обмена.",
+  "Type this?": "Ввести этот текст?",
+  "Press {keys}?": "Нажать {keys}?",
+  "In {app}.": "В приложении {app}.",
+  "This can give access or accept terms.":
+    "Действие может дать доступ или подтвердить согласие с условиями.",
+  "Click here?": "Нажать здесь?",
+  Allow: "Разрешить",
+  "Click Allow or press {keys}. Voice can’t approve this.":
+    "Нажмите «Разрешить» или {keys}. Подтвердить голосом нельзя.",
+  "Click Allow to continue. Voice can’t approve this.":
+    "Для продолжения нажмите «Разрешить». Подтвердить голосом нельзя.",
+  "Say “Allow” or “{no}”": "Скажите «Разрешить» или «{no}»",
+  "{keys} allows. Esc cancels.": "{keys} — разрешить. Esc — отменить.",
+  "Waiting for you": "Жду подтверждения",
+  "Scroll to the end first": "Сначала прокрутите до конца",
+  "Starting voice…": "Включаю голос…",
+  "Part of Open Sky Next’s voice is missing. Install Open Sky Next again to use it. You can still type.":
+    "Отсутствует часть голосового модуля. Переустановите Open Sky Next или используйте текст.",
+  "Voice couldn’t start. Try again, or reopen Open Sky Next. You can still type.":
+    "Не удалось включить голос. Попробуйте ещё раз или перезапустите Open Sky Next. Можно ввести текст.",
+  "Voice stopped unexpectedly. Try again.":
+    "Распознавание речи прервалось. Попробуйте ещё раз.",
+  "Choose TrustedRouter for this key.":
+    "Для этого ключа выберите TrustedRouter.",
+  "Try scroll, screenshot, open or label.":
+    "Попробуйте прокрутку, снимок экрана, запуск или метку.",
+  "Paused · The target changed. Ask again.":
+    "Пауза · Цель изменилась. Повторите запрос.",
+  "Focus a window before opening Open Sky Next.":
+    "Сначала выберите нужное окно, затем вызовите Open Sky Next.",
+  "Use one active display on niri or Sway.":
+    "В niri и Sway оставьте один активный экран.",
+  "Check your niri or Sway session.": "Проверьте сеанс niri или Sway.",
+  "Cannot read the Wayland session.":
+    "Не удалось прочитать данные сеанса Wayland.",
+  "Display changed. Ask again.": "Экран изменился. Повторите запрос.",
+  Marked: "Отмечено",
+  "Say or type “click 1” or “hide numbers”.":
+    "Скажите или введите «Нажми 1» или «Скрой номера».",
+  "Numbers hidden.": "Номера скрыты.",
+  "No matching number. Try “show numbers”.":
+    "Такого номера нет. Попробуйте «Покажи номера».",
+  "No supported controls found in the active window.":
+    "В активном окне нет доступных элементов управления.",
+  "Stop live sharing before showing numbers.":
+    "Остановите трансляцию экрана, чтобы увидеть номера.",
+  Language: "Язык",
+  "OpenAI-compatible API": "API, совместимый с OpenAI",
+  "These steps came back as text and didn’t run. Choose a model that supports native tool calls.":
+    "Модель описала шаги текстом. Действия не выполнены. Выберите модель с поддержкой вызова инструментов.",
+  "Allow Accessibility to click and type.":
+    "Для нажатий и ввода разрешите универсальный доступ.",
+  "Standard apps only. Windows protects elevated windows.":
+    "Только обычные окна. Windows защищает окна с правами администратора.",
+  "Use GNOME, Hyprland or an X11 session.":
+    "Используйте GNOME, Hyprland или сеанс X11.",
+  "Choose a display and turn on “Allow Remote Interaction”.":
+    "Выберите экран и включите «Разрешить удалённое взаимодействие».",
+  "Uses the same GNOME permission as desktop control.":
+    "Использует то же разрешение GNOME, что и управление рабочим столом.",
+  "Hyprland tools found. Use one display.":
+    "Утилиты Hyprland найдены. Оставьте один экран.",
+  "X11 input via xdotool.": "Ввод в X11 через xdotool.",
+  "Install grim to capture your display.":
+    "Установите grim для захвата экрана.",
+  "Drag to move Open Sky Next": "Перетащите, чтобы переместить Open Sky Next",
+  "Ask Open Sky Next…": "Спросите Open Sky Next…",
+  Command: "Команда",
+  Settings: "Настройки",
+  Close: "Закрыть",
+  Stop: "Стоп",
+  Model: "Модель",
+  Microphone: "Микрофон",
+  Continue: "Продолжить",
+  "Start listening": "Начать слушать",
+  Cancel: "Отмена",
+  "whisper-server at {url} timed out. Wait for the model to load, then refresh.":
+    "Истекло время ожидания whisper-server по адресу {url}. Дождитесь загрузки модели и обновите список.",
+  "Cannot reach whisper-server at {url}. Start it on this computer. You can still type.":
+    "Нет связи с whisper-server по адресу {url}. Запустите сервер на этом компьютере. Можно ввести текст.",
+  "The service at {url} did not report ready. Check the whisper-server port and model.":
+    "Сервис по адресу {url} не сообщил о готовности. Проверьте порт и модель whisper-server.",
+  "Choose a model first.": "Сначала выберите модель.",
+  Listening: "Слушаю",
+  Working: "Выполняю",
+  "Quit Open Sky Next": "Выйти из Open Sky Next",
+  "Open Sky Next · Sharing screen and microphone":
+    "Open Sky Next · Экран и микрофон активны",
+  "Open Sky Next · Listening": "Open Sky Next · Слушаю",
+  "Open Sky Next · Working": "Open Sky Next · Выполняю",
+  "Listening…": "Слушаю…",
+  "Whisper didn’t recognize a command. Try again or type it.":
+    "Whisper не распознал команду. Повторите или введите её текстом.",
+  Done: "Готово",
+  "Screenshot copied": "Снимок экрана скопирован",
+  "Connecting to ChatGPT…": "Подключаю ChatGPT…",
+  "The Gemini Live connection was refused. Check your network or proxy settings.":
+    "Gemini Live отклонил подключение. Проверьте сеть и прокси.",
+  "Could not reach Gemini Live. Check your network or proxy settings.":
+    "Не удалось связаться с Gemini Live. Проверьте сеть и прокси.",
+  "Could not verify the Gemini Live server certificate. Check your device clock or contact your network administrator.":
+    "Не удалось проверить сертификат Gemini Live. Проверьте системное время или обратитесь к администратору сети.",
+  "Gemini Live connection failed. Try again.":
+    "Не удалось подключиться к Gemini Live. Попробуйте ещё раз.",
+  "{provider} timed out. Try again.":
+    "Время ожидания ответа от {provider} истекло. Попробуйте ещё раз.",
+  "The response from {provider} ended early. Check your connection.":
+    "Ответ {provider} прервался. Проверьте подключение.",
+  "Could not resolve {provider}. Check your network and DNS.":
+    "Не удалось найти адрес {provider}. Проверьте сеть и DNS.",
+  "The {provider} connection was refused. Check your network or proxy settings.":
+    "Сервис {provider} отклонил подключение. Проверьте сеть и прокси.",
+  "Could not reach {provider}. Check your network or proxy settings.":
+    "Нет связи с {provider}. Проверьте сеть и прокси.",
+  "Could not verify the {provider} server certificate. Check your device clock or contact your network administrator.":
+    "Не удалось проверить сертификат {provider}. Проверьте системное время или обратитесь к администратору сети.",
+  "{provider} request failed. Check your network and API key.":
+    "Ошибка запроса к {provider}. Проверьте сеть и ключ API.",
+  "OpenAI Realtime connection timed out. Try again.":
+    "Время ожидания подключения к OpenAI Realtime истекло. Попробуйте ещё раз.",
+  "Could not resolve OpenAI Realtime. Check your network and DNS.":
+    "Не удалось найти адрес OpenAI Realtime. Проверьте сеть и DNS.",
+  "Could not reach OpenAI Realtime. Check your network or proxy settings.":
+    "Нет связи с OpenAI Realtime. Проверьте сеть и прокси.",
+  "Could not verify the OpenAI Realtime server certificate. Check your device clock or contact your network administrator.":
+    "Не удалось проверить сертификат OpenAI Realtime. Проверьте системное время или обратитесь к администратору сети.",
+  "OpenAI Realtime connection failed. Try again.":
+    "Не удалось подключиться к OpenAI Realtime. Попробуйте ещё раз.",
+  "OpenAI Realtime is temporarily unavailable. Try again shortly.":
+    "OpenAI Realtime временно недоступен. Повторите попытку позже.",
+  "Check your OpenAI API key.": "Проверьте ключ API OpenAI.",
+  "Check your OpenAI API key and access to this Realtime model.":
+    "Проверьте ключ API OpenAI и доступ к этой модели Realtime.",
+  "OpenAI rate limit or quota reached. Check your usage and try again.":
+    "Достигнут лимит запросов или квота OpenAI. Проверьте расход и повторите попытку.",
+  "OpenAI Realtime refused the connection.":
+    "OpenAI Realtime отклонил подключение.",
+  "Local Whisper took more than {seconds} seconds. Try a shorter command or a smaller Whisper model.":
+    "Whisper не ответил за {seconds} с. Попробуйте более короткую команду или модель меньшего размера.",
+  "The local model took more than {seconds} seconds to reply. Try a smaller model or a shorter request.":
+    "Локальная модель не ответила за {seconds} с. Попробуйте более короткий запрос или модель меньшего размера.",
+};
+
 const translations = {
   __proto__: null,
+  ru: russian,
   ko: korean,
   "zh-Hans": simplifiedChinese,
   "zh-Hant": traditionalChinese,
 };
 
 function language(locale) {
+  if (/^ru(?:[-_]|$)/i.test(locale)) return "ru";
   if (/^ko(?:[-_]|$)/i.test(locale)) return "ko";
   if (!/^zh(?:[-_]|$)/i.test(locale)) return "en";
   // A script subtag takes precedence over the region (e.g. zh-Hans-HK).
@@ -2450,6 +3394,7 @@ if (typeof module !== "undefined")
     translate,
     translateDocument,
     tables: {
+      ru: russian,
       ko: korean,
       "zh-Hans": simplifiedChinese,
       "zh-Hant": traditionalChinese,

@@ -383,12 +383,21 @@ $t.Save($o,$c,$p)
 function windows(exec, win) {
   const powershell = async (script, signal) => {
     const out = String(
-      await guard(exec, signal)("powershell.exe", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        script,
-      ]),
+      await Promise.resolve()
+        .then(() =>
+          guard(exec, signal)("powershell.exe", [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            script,
+          ]),
+        )
+        .catch(() => {
+          if (signal?.aborted) throw Error("Cancelled");
+          throw Error(
+            "PowerShell screen capture failed. Check screen permissions and protection history. Keep system protection enabled. The desktop app offers interactive screen sharing.",
+          );
+        }),
     ).trim();
     if (!/^[A-Za-z0-9+/]+=*$/.test(out))
       throw Error("No screen image from PowerShell.");

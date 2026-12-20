@@ -123,6 +123,77 @@ test("DeepSeek's streamed tool call runs once after the stream completes", async
   assert.deepEqual(answers, ["Saved"]);
 });
 
+function plan(id, count) {
+  return reply({
+    role: "assistant",
+    tool_calls: [
+      {
+        id,
+        type: "function",
+        function: {
+          name: "desktop",
+          arguments: JSON.stringify({
+            steps: Array.from({ length: count }, () => ({ action: "wait" })),
+          }),
+        },
+      },
+    ],
+  });
+}
+test("DeepSeek can correct the first oversized request without new input or a new screenshot", async () => {
+  const steps = [],
+    answers = [];
+  let requests = 0,
+    frames = 0,
+    arms = 0;
+  const bot = client(
+    async (_, options) => {
+      const body = JSON.parse(options.body);
+      if (++requests === 1) return plan("large", 9);
+      if (requests === 2) {
+        assert.equal(arms, 1);
+        assert.equal(frames, 1);
+        assert.deepEqual(steps, []);
+        assert.match(body.messages.at(-1).content, /No actions ran.*1 to 8/);
+        return plan("short", 1);
+      }
+      assert.equal(body.messages[1].content.length, 1);
+      return reply({ content: "Ready." });
+    },
+    {
+      arm: () => arms++,
+      frame: async () => "image-" + ++frames,
+      act: async (batch) => {
+        steps.push(...batch);
+      },
+      done: (text) => answers.push(text),
+    },
+  );
+  await bot.ask("Wait for this screen");
+  assert.deepEqual(answers, ["Ready."]);
+  assert.equal(steps.length, 1);
+  assert.equal(frames, 2);
+  assert.equal(requests, 3);
+});
+test("DeepSeek never replans a second malformed batch or one after an actual action", async () => {
+  for (const first of [0, 1, 9]) {
+    let actions = 0,
+      requests = 0;
+    const errors = [];
+    await client(
+      async () => plan("call-" + ++requests, requests === 1 ? first : 9),
+      {
+        act: async () => {
+          actions++;
+        },
+        error: (message) => errors.push(message),
+      },
+    ).ask("Wait for this screen");
+    assert.equal(requests, 2);
+    assert.equal(actions, first === 1 ? 1 : 0);
+    assert.match(errors[0], /Expected 1–8 actions/);
+  }
+});
 test("DeepSeek failures name DeepSeek", async () => {
   const errors = [];
   for (const status of [401, 402, 429, 500])

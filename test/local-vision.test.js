@@ -37,6 +37,124 @@ function setup(overrides = {}, request) {
   return { client, errors, done };
 }
 
+test("clear visual questions avoid an expensive reasoning-only sort on Ollama", async () => {
+  for (const text of [
+    "Какие цвета на картинке?",
+    "Что на экране?",
+    "Which tab is active?",
+    "What color is that label?",
+  ]) {
+    const calls = [];
+    const { client, errors, done } = setup(
+      { provider: "ollama", model: "qwen3-vl:2b", act: assert.fail },
+      async (url, init) => {
+        if (url.endsWith("/api/show"))
+          return ok({
+            capabilities: ["vision", "thinking"],
+            details: { family: "qwen3vl" },
+          });
+        const request = JSON.parse(init.body);
+        calls.push(request);
+        return ok({
+          done: true,
+          done_reason: "stop",
+          message: { content: "Red and blue" },
+        });
+      },
+    );
+    await client.ask(text);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(done, ["Red and blue"]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].format, undefined);
+    assert.deepEqual(calls[0].messages.at(-1).images, ["YWJj"]);
+  }
+});
+
+test("Ollama Qwen vision sorts locally and never treats an image answer as an action", async () => {
+  const calls = [];
+  const example = JSON.stringify({
+    steps: [{ action: "click", x: 400, y: 400, effect: "none" }],
+  });
+  const { client, errors, done } = setup(
+    { provider: "ollama", model: "local-vision", act: assert.fail },
+    async (url, init) => {
+      if (url.endsWith("/api/show"))
+        return ok({ capabilities: ["vision"], details: { family: "qwen3vl" } });
+      const request = JSON.parse(init.body);
+      calls.push(request);
+      const content =
+        calls.length === 1 ? JSON.stringify({ kind: "question" }) : example;
+      return ok({ done: true, done_reason: "stop", message: { content } });
+    },
+  );
+  await client.ask("What does this button say?");
+  assert.deepEqual(errors, []);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].format.properties.kind.enum, ["question", "task"]);
+  assert.equal(calls[0].messages.at(-1).images, undefined);
+  assert.equal(calls[1].format, undefined);
+  assert.deepEqual(calls[1].messages.at(-1).images, ["YWJj"]);
+  assert.deepEqual(done, [example]);
+});
+
+test("Ollama Qwen requires a full plan, rechecks before image upload and stops repeated clicks", async () => {
+  for (const remote of [false, true]) {
+    const calls = [],
+      actions = [];
+    let captured = false;
+    const { client, errors, done } = setup(
+      {
+        provider: "ollama",
+        model: "qwen3-vl:2b",
+        frame: async () => {
+          captured = true;
+          return "data:image/jpeg;base64,YWJj";
+        },
+        act: async (steps) => actions.push(...steps),
+      },
+      async (url, init) => {
+        if (url.endsWith("/api/show"))
+          return ok({
+            capabilities: ["vision", "thinking"],
+            details: { family: "qwen3vl" },
+            remote_host: remote && captured ? "cloud" : undefined,
+          });
+        const request = JSON.parse(init.body);
+        calls.push(request);
+        const content =
+          calls.length === 1
+            ? { kind: "task" }
+            : { steps: [{ action: "click", x: 300, y: 700, effect: "none" }] };
+        return ok({
+          done: true,
+          done_reason: "stop",
+          message: { content: JSON.stringify(content) },
+        });
+      },
+    );
+    await client.ask("Click the blue button");
+    if (remote) {
+      assert.equal(calls.length, 1);
+      assert.match(errors[0], /cloud/);
+      assert.deepEqual(actions, []);
+      continue;
+    }
+    assert.deepEqual(errors, []);
+    assert.equal(calls.length, 3);
+    assert.ok(calls[1].format.anyOf);
+    assert.equal(calls[1].think, false);
+    assert.ok(calls[1].options.num_predict > 384);
+    assert.ok(calls[1].options.num_predict >= 4096);
+    assert.equal(calls[1].options.temperature, 0);
+    assert.equal(calls[2].options.temperature, undefined);
+    assert.deepEqual(actions, [
+      { action: "click", x: 300, y: 700, effect: "none" },
+    ]);
+    assert.match(done[0], /can’t tell/);
+  }
+});
+
 test("LocalVision surfaces clean errors for JSON null and non-JSON 200 responses", async () => {
   for (const [label, response, expected] of [
     ["null json", ok(null), /Missing local model response/],
@@ -121,7 +239,9 @@ test("LocalVision accepts completed replies with or without a stop reason", asyn
     { choices: [{ message }] },
   ]) {
     const provider = reply.choices ? "studio" : "ollama";
-    const { client } = setup({ provider }, async () => ok(reply));
+    const { client } = setup({ provider, model: "test" }, async (url) =>
+      url.endsWith("/api/show") ? ok({ capabilities: ["vision"] }) : ok(reply),
+    );
     const result = await client.complete(
       [],
       true,
@@ -322,6 +442,111 @@ function onDevice(replies, overrides) {
   return { client, errors, done, requests, actions };
 }
 
+test("unchanged pixels after a single click never get reported as a verified result", async () => {
+  const action = { action: "click", x: 500, y: 300, effect: "none" };
+  const f = onDevice([
+    { kind: "task" },
+    { steps: [action] },
+    { answer: "Done" },
+  ]);
+  await f.client.ask("Click the blue button once.");
+  assert.deepEqual(f.actions, [action]);
+  assert.deepEqual(f.errors, []);
+  assert.match(f.done[0], /couldn.t confirm/i);
+  assert.equal(f.requests.length, 2);
+});
+test("one requested click forbids a double click, another target or a batch, even when the server ignores the schema", async () => {
+  const first = { action: "click", x: 252, y: 422, effect: "none" };
+  const second = { ...first, x: 511 };
+  for (const [plans, sent] of [
+    [[[{ ...first, action: "double_click" }]], []],
+    [[[first, second]], []],
+    [[[first], [second]], [first]],
+  ]) {
+    let frames = 0;
+    const f = onDevice(
+      [
+        { kind: "task" },
+        ...plans.map((steps) => ({ steps })),
+        { answer: "Done" },
+      ],
+      {
+        frame: async () =>
+          frames++
+            ? "data:image/jpeg;base64,ZWZnaA=="
+            : "data:image/jpeg;base64,YWJj",
+      },
+    );
+    await f.client.ask("Один раз нажми в центр кнопки.");
+    assert.deepEqual(f.actions, sent);
+    assert.equal(f.errors.length, 1);
+    assert.deepEqual(f.done, []);
+  }
+});
+test("a read-only label is not an instruction to disable desktop actions", async () => {
+  const action = { action: "click", x: 500, y: 300, effect: "none" };
+  const f = onDevice([
+    { kind: "task" },
+    { steps: [action] },
+    { answer: "Done" },
+  ]);
+  await f.client.ask("Click the read-only profile.");
+  assert.deepEqual(f.actions, [action]);
+});
+test("a cold private model reports loading, then explicit observation-only requests cannot become actions", async () => {
+  for (const prompt of [
+    "Describe this window. Do not click or type.",
+    "Опиши окно. Не нажимай и ничего не вводи.",
+    "What can you see here? Don't use the mouse or keyboard.",
+    "Read-only. Which tab is selected?",
+  ]) {
+    const boot = Promise.withResolvers(),
+      states = [];
+    let frames = 0;
+    const fake = JSON.stringify({
+      steps: [{ action: "click", x: 510, y: 220, effect: "none" }],
+    });
+    const f = onDevice([fake], {
+      server: () => boot.promise,
+      status: (s) => states.push(s),
+      frame: async () => {
+        frames++;
+        return "data:image/jpeg;base64,YWJj";
+      },
+    });
+    const pending = f.client.ask(prompt);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(frames, 0);
+    assert.equal(states.at(-1), "Loading the local model…");
+    boot.resolve("http://127.0.0.1:1/secret");
+    await pending;
+    assert.deepEqual(states, [
+      "Loading the local model…",
+      "Looking…",
+      "Thinking locally…",
+    ]);
+    assert.equal(frames, 1);
+    assert.deepEqual(f.actions, []);
+    assert.deepEqual(f.done, [fake]);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests[0].response_format, undefined);
+  }
+});
+test("Stop during cold start must not read the screen or send a classification", async () => {
+  const boot = Promise.withResolvers();
+  const f = onDevice([{ kind: "task" }], {
+    server: () => boot.promise,
+    frame: assert.fail,
+  });
+  const pending = f.client.ask("Click the blue button");
+  await new Promise((resolve) => setImmediate(resolve));
+  f.client.interrupt();
+  boot.resolve("http://127.0.0.1:1/secret");
+  await pending;
+  assert.deepEqual(f.requests, []);
+  assert.deepEqual(f.actions, []);
+  assert.deepEqual(f.errors, []);
+});
 test("a question to the private model is answered and can never click", async () => {
   // Even a reply that looks like an action stays words on the screen.
   const click = '{"steps":[{"action":"click","x":500,"y":500}]}';

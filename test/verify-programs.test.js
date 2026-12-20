@@ -8,6 +8,7 @@ const { verifyPrograms } = require("../scripts/verify-programs");
 const { files, model } = require("../app/whisper");
 const { program } = require("../app/on-device");
 const { build } = require("../package.json");
+const { files: speechFiles, checkFiles } = require("../scripts/gigaam");
 
 const digest = createHash("sha256").update("model").digest("hex");
 for (const [platform, key] of [
@@ -45,7 +46,28 @@ for (const [platform, key] of [
     assert.throws(check, /does not match its checksum/);
   });
   test(`${key} copies nothing else from the build folders`, () => {
+    const expected =
+      platform === "win32" ? { ...folders, gigaam: speechFiles } : folders;
+    assert.deepEqual(
+      build[key].extraResources.map(({ to }) => to).sort(),
+      Object.keys(expected).sort(),
+    );
     for (const { to, filter } of build[key].extraResources)
-      assert.deepEqual([...filter].sort(), [...folders[to]].sort());
+      assert.deepEqual([...filter].sort(), [...expected[to]].sort());
   });
 }
+
+test("the GigaAM package rejects extra files, changed weights and a missing helper", (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), "sky-voices-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const weights = "test.gguf";
+  const check = () => checkFiles(dir, { [weights]: digest });
+  fs.writeFileSync(join(dir, weights), "model");
+  assert.throws(check, /Missing gigaam/);
+  fs.writeFileSync(join(dir, "gigaam.exe"), "helper");
+  check();
+  fs.writeFileSync(join(dir, weights), "wrong model");
+  assert.throws(check, /checksum/);
+  fs.writeFileSync(join(dir, "extra.dll"), "extra");
+  assert.throws(check, /Unexpected file/);
+});

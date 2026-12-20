@@ -38,6 +38,48 @@ function openingFailure(code) {
   }
 }
 
+function requestFailure(status) {
+  switch (status) {
+    case "UNAUTHENTICATED":
+      return "Check your Gemini Live provider key.";
+    case "NOT_FOUND":
+    case "PERMISSION_DENIED":
+      return "Check your API key and access to this Live model.";
+    case "RESOURCE_EXHAUSTED":
+      return "Gemini Live rate limit reached. Try again shortly.";
+    case "UNAVAILABLE":
+      return "Gemini Live is temporarily unavailable. Try again shortly.";
+    default:
+      return "Gemini Live request failed. Check model access and quota.";
+  }
+}
+
+// Only mono signed PCM16 at the Live API output rate. Never forward provider
+// objects, arbitrary media formats or unbounded strings across the UI boundary.
+function pcm(part) {
+  if (
+    typeof part?.mimeType !== "string" ||
+    !/^audio\/pcm;\s*rate=24000$/i.test(part.mimeType)
+  )
+    return;
+  const data = part.data;
+  if (
+    typeof data !== "string" ||
+    data.length < 4 ||
+    data.length > 128000 ||
+    data.length % 4 ||
+    !/^[a-zA-Z0-9+/]+={0,2}$/.test(data)
+  )
+    return;
+  const bytes = Buffer.from(data, "base64");
+  if (
+    bytes.length % 2 === 0 &&
+    bytes.length >= 2 &&
+    bytes.toString("base64") === data
+  )
+    return bytes;
+}
+
 // One capture at a time. Skip unchanged background frames.
 // A tool result must never be paired with a frame taken before the action.
 class ScreenStream {
@@ -134,6 +176,7 @@ class Gemini {
     return new Promise((resolve, reject) => {
       const { url, headers } = this.wire;
       const ws = (this.ws = new this.Socket(url, {
+        agent: require("./codex-proxy").liveAgent(),
         headers,
         perMessageDeflate: false,
         handshakeTimeout: 10000,
@@ -227,14 +270,14 @@ class Gemini {
         if (!current()) return;
         let event;
         try {
-          event = this.wire.read(JSON.parse(data));
+          event = this.wire.read(JSON.parse(data), !!this.play);
         } catch {
           return fail("Invalid Gemini Live message.");
         }
-        if (event.error)
-          return fail(
-            "Gemini Live request failed. Check model access and quota.",
-          );
+        if (event.error) {
+          const reason = requestFailure(event.status);
+          return fail(this.tr?.(reason) ?? reason);
+        }
         if (event.setup) return setup();
         if (event.ready && !this.ready) {
           clearTimeout(this.timeout);
@@ -284,6 +327,7 @@ class Gemini {
     }
   }
   begin() {
+    this.play?.(null);
     this.turn?.controller.abort();
     const turn = (this.turn = {
       rounds: 0,
@@ -389,7 +433,7 @@ class Gemini {
     }
     if (e.spoken && this.streaming) {
       this.speaking = false;
-      if (!this.turn) this.begin();
+      if (!this.turn) this.begin().spoken = true;
     }
     const turn = this.turn;
     // Never let a frame, a greeting or a late response initiate desktop input.
@@ -412,6 +456,24 @@ class Gemini {
       this.deadline(turn);
     }
     if (e.calls?.length) return this.execute(turn, e.calls);
+    if (
+      this.direct &&
+      this.streaming &&
+      turn.spoken &&
+      !turn.pending &&
+      this.play &&
+      e.audio
+    ) {
+      for (const part of e.audio) {
+        const bytes = pcm(part);
+        if (!bytes) continue;
+        // Upper bounds for one answer including a burst of very small packets.
+        turn.samples = (turn.samples || 0) + bytes.length / 2;
+        turn.packets = (turn.packets || 0) + 1;
+        if (turn.samples > 24000 * 30 || turn.packets > 1500) break;
+        this.play(bytes);
+      }
+    }
     if (e.done) {
       // Native NON_BLOCKING tools close the originating model turn before
       // generating a follow-up. The router folds the calls into response.done.
@@ -434,6 +496,7 @@ class Gemini {
     this.connect().catch((err) => this.fail(err.message));
   }
   async execute(turn, calls) {
+    this.play?.(null);
     if (calls.every((c) => this.seen.has(c.id))) return;
     const single = !!(turn.builtin || turn.target);
     if (single && turn.pending) return;
@@ -538,6 +601,7 @@ class Gemini {
     }
   }
   barge() {
+    this.play?.(null);
     if (!this.turn) return;
     this.turn.controller.abort();
     this.turn = null;
@@ -546,6 +610,7 @@ class Gemini {
     this.done("Listening…");
   }
   interrupt() {
+    this.play?.(null);
     this.turn?.controller.abort();
     this.cancel();
     if (this.turn || this.speaking) {
@@ -557,6 +622,7 @@ class Gemini {
     }
   }
   disconnect({ keepDeadline = false } = {}) {
+    this.play?.(null);
     clearTimeout(this.timeout);
     if (!keepDeadline) clearTimeout(this.timer);
     this.screen?.close();

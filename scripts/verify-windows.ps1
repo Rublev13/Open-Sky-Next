@@ -1,7 +1,7 @@
 # Verify one installer or a complete extracted Windows x64 package.
 param(
   [Parameter(Mandatory)][string]$Path,
-  [string]$Publisher = "Monstar Lab Pte Ltd"
+  [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Publisher
 )
 $ErrorActionPreference = "Stop"
 
@@ -46,16 +46,17 @@ if (!$item.PSIsContainer) {
 $root = $item.FullName
 $required = @{}
 foreach ($name in @(
-  'Opensky.exe',
+  'Open Sky Next.exe',
   'dxcompiler.dll',
   'd3dcompiler_47.dll',
   'ffmpeg.dll',
-  'Opensky_wer.dll',
+  'Open Sky Next_wer.dll',
   'vk_swiftshader.dll',
   'vulkan-1.dll',
   'resources\whisper\whisper-server.exe',
   'resources\whisper\whisper-server-compat.exe',
   'resources\llama\llama-server.exe',
+  'resources\gigaam\gigaam.exe',
   'resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node'
 )) {
   $required[(Join-Path $root $name)] = $true

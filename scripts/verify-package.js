@@ -47,6 +47,18 @@ module.exports = async ({
   )
     throw Error("The Mac app needs the Dock and Finder icons.");
   for (const file of [
+    "/app/gigaam.js",
+    "/app/local-gateway.js",
+    "/app/controls/landmarks.js",
+    "/app/window-command.js",
+    "/app/windows-state.js",
+    "/app/voice-turn.js",
+    "/app/windows-apps.js",
+    "/app/windows-calculator.js",
+    "/app/screen-command.js",
+    "/app/codex-proxy.js",
+    "/app/openrouter-region.js",
+    "/app/calculator.js",
     "/app/bar-bounds.js",
     "/app/gateway-url.js",
     "/app/chat-stream.js",
@@ -81,6 +93,14 @@ module.exports = async ({
   }
   // Voice must work on a computer with nothing else installed.
   verifyPrograms(root, electronPlatformName);
+  if (electronPlatformName === "win32" && cpu === "x64") {
+    const dir = join(root, "gigaam");
+    require("./gigaam").checkFiles(dir);
+    const { readFileSync } = require("node:fs");
+    const built = join(packager.projectDir, "vendor/gigaam/win-x64/gigaam.exe");
+    if (!readFileSync(join(dir, "gigaam.exe")).equals(readFileSync(built)))
+      throw Error("Packaged GigaAM helper differs from the local build.");
+  }
   const name = "koffi-" + electronPlatformName + "-" + cpu;
   if (
     !existsSync(

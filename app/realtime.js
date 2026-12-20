@@ -66,6 +66,7 @@ class Live {
     this.ws = new Socket(
       "wss://api.openai.com/v1/realtime?model=" + encodeURIComponent(model),
       {
+        agent: require("./codex-proxy").liveAgent(),
         headers: { Authorization: "Bearer " + key },
         perMessageDeflate: false,
         handshakeTimeout: 10000,

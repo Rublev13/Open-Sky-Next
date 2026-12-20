@@ -3,7 +3,12 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { PassThrough } = require("node:stream");
 const { spawnSync } = require("node:child_process");
-const { createAdapter, createKeys } = require("../app/controls/windows");
+const {
+  createAdapter,
+  createKeys,
+  showInCalculator,
+} = require("../app/controls/windows");
+const { calculate } = require("../app/calculator");
 
 const window = "a".repeat(64);
 const control = {
@@ -45,6 +50,76 @@ function bridge(limits) {
   }, limits);
   return child;
 }
+
+const mathOptions = () => ({
+  target: 71n,
+  bounds: { x: -1920, y: 0, width: 1920, height: 1080 },
+  signal: new AbortController().signal,
+  check: () => true,
+});
+test("the calculator helper only sees one validated button and expected display per check", async () => {
+  const child = bridge();
+  const message = calculate("Посчитай в калькуляторе 12 плюс 17", "ru");
+  const result = showInCalculator(
+    message,
+    mathOptions(),
+    (file, args, opts) => {
+      assert.ok(!args.join(" ").includes("12+17"));
+      assert.equal(opts.shell, false);
+      return child;
+    },
+  );
+  assert.deepEqual(child.lines.map(JSON.parse), [
+    { self: process.pid, calculator: "71", area: [-1920, 0, 1920, 1080] },
+  ]);
+  for (const step of ["1 1", "2 12", "+ 12", "1 1", "7 17", "= 29"]) {
+    child.stdout.write("next\r\n");
+    await new Promise(setImmediate);
+    assert.equal(child.lines.at(-1), step);
+  }
+  child.stdout.write("done\n");
+  assert.equal(await result, true);
+  assert.equal(child.lines.length, 7);
+});
+test("a calculator transfer stops on any interruption, never clears or retries", async () => {
+  for (const reason of ["abort", "focus", "exit", "wrong"]) {
+    const child = bridge();
+    const controller = new AbortController();
+    let active = true;
+    const result = showInCalculator(
+      calculate("в калькуляторе 2 * 4"),
+      { ...mathOptions(), check: () => active, signal: controller.signal },
+      () => child,
+    );
+    child.stdout.write("next\n");
+    await new Promise(setImmediate);
+    assert.equal(child.lines.length, 2);
+    if (reason === "abort") controller.abort();
+    if (reason === "exit") child.close(1);
+    if (reason === "focus") active = false;
+    child.stdout.write(reason === "wrong" ? "done\n" : "next\n");
+    assert.equal(await result, false);
+    assert.equal(child.lines.length, 2);
+  }
+});
+test("plain arithmetic, non-integers and multi-step expressions stay in the bar", async () => {
+  for (const text of [
+    "2+5",
+    "в калькуляторе 2+3*4",
+    "в калькуляторе 1/3",
+    "в калькуляторе 6/0",
+    "в калькуляторе -1 + 4",
+    "в калькуляторе 0.1+0.2",
+    "в калькуляторе 01+4",
+  ]) {
+    const start = () => assert.fail("Unexpected process");
+    assert.equal(
+      await showInCalculator(calculate(text), mathOptions(), start),
+      false,
+      text,
+    );
+  }
+});
 
 test("Windows returns only visible control metadata and filters sensitive labels", async () => {
   const child = bridge();

@@ -2,6 +2,27 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { language, translate, translateDocument } = require("../app/i18n");
 
+test("Russian system languages localize the bar, setup, permissions and settings", () => {
+  for (const locale of ["ru", "ru-RU", "RU_kz", "ru-BY"])
+    assert.equal(language(locale), "ru");
+  assert.equal(language("rue"), "en");
+  assert.equal(
+    translate("ru", "Ask Open Sky Next…"),
+    "Спросите Open Sky Next…",
+  );
+  assert.equal(translate("ru", "Settings"), "Настройки");
+  assert.equal(translate("ru", "Allow"), "Разрешить");
+  assert.match(
+    translate(
+      "ru",
+      "Your voice and screen go to {service} until you stop. This can cost money.",
+      { service: "Google" },
+    ),
+    /Google.*плату/,
+  );
+  assert.equal(translate("ru", "Stop"), "Стоп");
+});
+
 test("Korean regional variants select Korean and unsupported UI locales fall back to English", () => {
   for (const locale of ["ko", "ko-KR", "ko_KR", "KO-kp"])
     assert.equal(language(locale), "ko");
@@ -74,6 +95,7 @@ test("static localization updates text and ARIA, but not option values or script
   };
   for (const [locale, settings, voice] of [
     ["ko", "설정", "듣기 시작"],
+    ["ru", "Настройки", "Начать слушать"],
     ["zh-Hans", "设置", "开始聆听"],
     ["zh-Hant", "設定", "開始聆聽"],
   ]) {

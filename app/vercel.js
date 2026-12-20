@@ -3,6 +3,7 @@ const { complete } = require("./complete");
 const { ready, transcribe } = require("./local-services");
 const { normalizeBaseUrl, chatCompletionsPath } = require("./gateway-url");
 const { validModel, hasCapability } = require("./providers");
+const { attachLocal } = require("./local-gateway");
 
 const base = "https://ai-gateway.vercel.sh/v1";
 async function gatewayModels(request = fetch) {
@@ -64,6 +65,12 @@ class CustomGateway extends WhisperGateway {
     super(key, options, request);
     const root = normalizeBaseUrl(options.baseUrl);
     this.endpoint = root + chatCompletionsPath(root);
+    attachLocal(this, options, root);
+  }
+  options() {
+    return this.disableThinking === true
+      ? { chat_template_kwargs: { enable_thinking: false } }
+      : {};
   }
 }
 

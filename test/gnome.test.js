@@ -8,6 +8,7 @@ const {
   isGnomeWayland,
   portalDisplay,
   portalSource,
+  gnomeWindow,
 } = require("../app/gnome");
 const { linux } = require("../app/linux");
 const { permissions } = require("../app/permissions");
@@ -58,6 +59,61 @@ function helper(reply) {
   return { spawn, started, sent };
 }
 
+test("the GNOME bar stays movable and only the overlay is a toolbar", () => {
+  assert.equal(gnomeWindow("bar").type, undefined);
+  assert.equal(gnomeWindow("overlay").type, "toolbar");
+});
+test("a partial remote desktop grant prompts for a new selection on the next explicit attempt", async () => {
+  const attempts = [];
+  const fake = helper({
+    start({ id, token }, child) {
+      attempts.push(token);
+      if (attempts.length === 1) {
+        child.say({ event: "incomplete" });
+        child.say({ id, error: "GNOME did not grant remote control." });
+      } else {
+        child.say({ event: "token", token: "next" });
+        child.say({ id, monitor: { x: 0, y: 0, width: 800, height: 600 } });
+      }
+    },
+  });
+  const driver = gnome({ spawn: fake.spawn });
+  let saved = "stale";
+  driver.portal.token = {
+    load: () => saved,
+    save: (t) => {
+      saved = t;
+    },
+  };
+  await assert.rejects(driver.open(), /did not grant/);
+  assert.deepEqual(attempts, ["stale"]);
+  await driver.open();
+  assert.deepEqual(attempts, ["stale", null]);
+  assert.equal(saved, "next");
+  driver.close();
+  await driver.open();
+  driver.close();
+  assert.deepEqual(attempts, ["stale", null, "next"]);
+});
+test("an omitted monitor position can only refer to the sole display at the origin", () => {
+  const selected = { positioned: false, x: 0, y: 0, width: 1920, height: 1080 };
+  const display = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  assert.equal(portalDisplay([display], selected), display);
+  // Do not guess a capture source for an out-of-portal Electron recording.
+  assert.equal(portalSource([{ display_id: "1" }], [display], selected), null);
+  assert.equal(
+    portalDisplay(
+      [display, { id: 2, bounds: { ...display.bounds, x: -1920 } }],
+      selected,
+    ),
+    null,
+  );
+  assert.equal(portalDisplay([display], { ...selected, width: 1600 }), null);
+  assert.equal(
+    portalDisplay([{ id: 3, bounds: { ...display.bounds, x: -3 } }], selected),
+    null,
+  );
+});
 test("use the portal on GNOME Wayland only", () => {
   const wayland = { WAYLAND_DISPLAY: "wayland-0" };
   assert(isGnomeWayland({ ...wayland, XDG_CURRENT_DESKTOP: "ubuntu:GNOME" }));

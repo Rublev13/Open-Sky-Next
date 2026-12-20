@@ -82,6 +82,67 @@ async function start(bot) {
   await ready;
   return ws;
 }
+test("Google distinguishes quota, permission and model failures without quoting untrusted messages", async (t) => {
+  for (const [status, pattern] of [
+    ["PERMISSION_DENIED", /access/],
+    ["UNAUTHENTICATED", /key/],
+    ["RESOURCE_EXHAUSTED", /rate limit/],
+    ["UNAVAILABLE", /temporarily/],
+    ["__proto__", /failed/],
+  ]) {
+    const { bot, errors } = setup(t);
+    const ws = await start(bot);
+    ws.message({ error: { status, message: "sensitive diagnostic" } });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], pattern);
+    assert.doesNotMatch(errors[0], /sensitive diagnostic|__proto__/);
+    assert.equal(ws.readyState, 3);
+  }
+});
+test("Gemini PCM only follows a real voice turn, never a greeting, typed input or tool call", async (t) => {
+  const queue = [];
+  const { bot, actions, errors } = setup(t, "gemini", {
+    play: (data) => queue.push(data),
+  });
+  const ws = await start(bot);
+  const raw = Buffer.alloc(960, 124);
+  function say(
+    data = raw.toString("base64"),
+    mimeType = "audio/pcm;rate=24000",
+  ) {
+    ws.message({
+      serverContent: {
+        modelTurn: { parts: [{ inlineData: { mimeType, data } }] },
+      },
+    });
+  }
+  say();
+  await bot.ask("What color?");
+  say();
+  ws.message({ serverContent: { turnComplete: true } });
+  bot.audio(Buffer.alloc(640));
+  say();
+  assert.equal(queue.filter(Boolean).length, 0);
+  ws.message({ serverContent: { inputTranscription: { text: "Hello" } } });
+  say("not-base64");
+  say("YQ==");
+  say(undefined, "application/octet-stream");
+  say(undefined, "audio/pcm;rate=16000");
+  say(Buffer.alloc(96002).toString("base64"));
+  say();
+  assert.deepEqual(queue.filter(Boolean), [raw]);
+  ws.message({ serverContent: { interrupted: true } });
+  assert.equal(queue.at(-1), null);
+  say();
+  ws.message({
+    serverContent: { inputTranscription: { text: "Change this" } },
+  });
+  ws.message({ toolCall: { functionCalls: [call] } });
+  say();
+  assert.deepEqual(queue.filter(Boolean), [raw]);
+  assert.ok(actions.length <= 1);
+  assert.deepEqual(errors, []);
+});
 test("Google setup blocks media until handshake and typed input starts no background capture", async (t) => {
   const { bot, answers } = setup(t);
   const asking = bot.ask("What color?");

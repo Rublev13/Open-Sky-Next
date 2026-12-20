@@ -204,6 +204,45 @@ function desktopCall(id, ...steps) {
   return { ...tool, id, params: { ...tool.params, arguments: { steps } } };
 }
 
+test("a single unconfirmed click cannot be described as a completed change by ChatGPT", async () => {
+  for (const changed of [false, true]) {
+    const image = screenshot("blue");
+    const frames = [image, image, changed ? screenshot("red") : image];
+    const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+    await bot.ask("Click the button once. Reply OK if the window closes.");
+    await bot.receive(
+      desktopCall(1, { action: "click", x: 100, y: 300, effect: "none" }),
+    );
+    await bot.receive(desktopCall(2, { action: "wait" }));
+    await bot.receive({
+      method: "item/agentMessage/delta",
+      params: { threadId: "test", turnId: "turn", delta: "OK" },
+    });
+    await bot.receive({
+      method: "turn/completed",
+      params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+    });
+    if (changed) assert.equal(events.at(-1), "OK");
+    else assert.match(events.at(-1), /couldn.t confirm/i);
+    bot.close();
+  }
+});
+test("ChatGPT cannot turn an explicit single click into another action while verifying a result", async () => {
+  const { bot, events } = client();
+  await bot.ask("Click the blue button once. When it turns green, reply Done.");
+  const click = { action: "click", x: 300, y: 700, effect: "none" };
+  await bot.receive(desktopCall(1, click));
+  await bot.receive(desktopCall(2, { action: "wait" }));
+  await assert.rejects(
+    bot.receive(desktopCall(3, { ...click, x: 100 })),
+    /one click/,
+  );
+  assert.deepEqual(
+    events.flat().filter((s) => s.action === "click"),
+    [click],
+  );
+  bot.close();
+});
 test("ChatGPT shows a changed screen again on the first unchanged wait only", async () => {
   const blue = screenshot("blue");
   const red = screenshot("red");
@@ -231,6 +270,7 @@ test("ChatGPT shows a changed screen again on the first unchanged wait only", as
       image ? [{ type: "inputImage", imageUrl: image }] : [],
     );
     assert.ok(items[0].text.endsWith("frames left " + (7 - id)));
+    if (id === 2) assert.match(items[0].text, /image changed after the click/);
     if (id === 3) assert.doesNotMatch(items[0].text, /Refer to the last image/);
   }
   assert.deepEqual(
@@ -241,6 +281,16 @@ test("ChatGPT shows a changed screen again on the first unchanged wait only", as
   bot.close();
 });
 
+test("ChatGPT does not report success for a turn with no reply or action", async () => {
+  const { bot, events } = client();
+  await bot.ask("Click the menu.");
+  await bot.receive({
+    method: "turn/completed",
+    params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+  });
+  assert.match(events.at(-1), /No actions ran/);
+  bot.close();
+});
 test("ChatGPT drops a pending wait image on Stop and starts the next turn fresh", async () => {
   const late = Promise.withResolvers();
   const red = screenshot("red");
@@ -325,18 +375,19 @@ class VisionOnly extends Mock {
     return result;
   }
 }
-function withWhisper(recognize, Transport = VisionOnly) {
+function withWhisper(recognize, Transport = VisionOnly, options = {}) {
   const signals = [];
   const { bot, events } = client(Transport, {
+    ...options,
     localVoice: true,
-    language: "en",
+    language: options.language ?? "en",
     request: async (url, params) => {
       assert.equal(params.redirect, "error");
       if (url === endpoint("whisper") + "/health")
         return Response.json({ status: "ok" });
       assert.equal(url, endpoint("whisper") + "/inference");
       signals.push(params.signal);
-      assert.equal(params.body.get("language"), "en");
+      assert.equal(params.body.get("language"), options.language ?? "en");
       return Response.json({ text: await recognize(signals.length) });
     },
   });
@@ -345,6 +396,74 @@ function withWhisper(recognize, Transport = VisionOnly) {
   };
   return { bot, events, signals, push };
 }
+test("local speech wins over a missing or signed-out Codex and only a fresh visual request reconnects", async () => {
+  let attempts = 0;
+  const words = [
+    "Open Chrome.",
+    "What color is this picture?",
+    "Open calculator.",
+    "Describe this window.",
+    "Open Chrome.",
+    "Read this label.",
+  ];
+  class Offline extends VisionOnly {
+    constructor() {
+      super();
+      if (++attempts === 1) throw Error("Codex CLI missing");
+    }
+    account() {
+      return attempts > 2;
+    }
+  }
+  const { bot, events } = withWhisper((i) => words[i - 1], Offline, {
+    deferConnection: true,
+  });
+  const speak = () => bot.ask(null, "data:audio/wav;base64,AA==");
+  await bot.voiceReady();
+  await speak();
+  assert.equal(attempts, 0);
+  assert.deepEqual(events[0], [{ action: "open", text: "chrome" }]);
+  await assert.rejects(speak(), /Codex CLI missing/);
+  await speak();
+  assert.equal(attempts, 1);
+  await assert.rejects(speak(), /Sign in/);
+  assert.ok(!events.includes("frame"));
+  await speak();
+  assert.equal(attempts, 2);
+  await speak();
+  assert.equal(attempts, 3);
+  assert.equal(events.filter((x) => x === "frame").length, 1);
+  assert.equal(
+    bot.server.messages.filter((m) => m.method === "turn/start").length,
+    1,
+  );
+  assert.equal(events.filter(Array.isArray).length, 3);
+  bot.close();
+});
+test("after a lost voice connection, an old event cannot execute actions in a new session", async () => {
+  const failed = [];
+  const { bot, events } = withWhisper(
+    () => "What color is this picture?",
+    VisionOnly,
+    {
+      deferConnection: true,
+      recover: (message) => {
+        failed.push(message);
+        return true;
+      },
+    },
+  );
+  await bot.ask(null, "data:audio/wav;base64,AA==");
+  const old = bot.server;
+  old.onError("Codex disconnected.");
+  assert.deepEqual(failed, ["Codex disconnected."]);
+  await bot.ask(null, "data:audio/wav;base64,AA==");
+  assert.notEqual(bot.server, old);
+  old.onEvent(tool);
+  await tick();
+  assert.deepEqual(events, ["frame", "frame"]);
+  bot.close();
+});
 test("ChatGPT explains unrecognized local speech without sending a turn", async () => {
   const { bot, events, push } = withWhisper(() => "[BLANK_AUDIO]");
   const { translate } = require("../app/i18n");
@@ -424,6 +543,23 @@ test("a vision-only ChatGPT connection can navigate by voice without a screensho
   ]);
   assert(!events.includes("frame"));
   assert(!bot.server.messages.some((m) => m.method === "turn/start"));
+});
+test("screenshot requests copy locally without sending an image to ChatGPT", async () => {
+  for (const request of [
+    "Take SS.",
+    "Take a screenshot.",
+    "Сделай скриншот.",
+  ]) {
+    const { bot, events } = withWhisper(() => request, VisionOnly, {
+      language: "auto",
+    });
+    await bot.ask(null, "data:audio/wav;base64,AA==");
+    assert.deepEqual(events.filter(Array.isArray), [
+      [{ action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 }],
+    ]);
+    assert.ok(!events.includes("frame"));
+    assert(!bot.server.messages.some((m) => m.method === "turn/start"));
+  }
 });
 test("other Whisper commands go to ChatGPT as text with a fresh frame, even on audio-capable models", async () => {
   for (const text of [
@@ -521,6 +657,63 @@ test("ChatGPT can correct an oversized batch once before any actions run", async
   assert.deepEqual(events, ["frame", moves, "frame"]);
   await assert.rejects(bot.receive({ ...oversized, id: 3 }), /Expected 1–8/);
   assert.deepEqual(events, ["frame", moves, "frame"]);
+});
+test("Codex can correct pixels mistakenly sent as normalized coordinates before any input", async () => {
+  for (const bad of [
+    { action: "click", x: 2845, y: 1130 },
+    { action: "copy_region", x: 900, y: 0, w: 200, h: 400 },
+  ]) {
+    const { bot, events } = client();
+    await bot.ask("Select the colored test card.");
+    const call = (id, steps) => ({
+      ...tool,
+      id,
+      params: { ...tool.params, arguments: { steps } },
+    });
+    const batch = [{ action: "press", text: "primary+a" }, bad];
+    await bot.receive(call(1, batch));
+    assert.deepEqual(events, ["frame"]);
+    assert.equal(bot.server.messages.at(-1).result.success, false);
+    assert.match(
+      bot.server.messages.at(-1).result.contentItems[0].text,
+      /0.+1000/,
+    );
+    const fixed = [{ action: "click", x: 735, y: 523 }];
+    await bot.receive(call(2, fixed));
+    assert.deepEqual(events, ["frame", fixed, "frame"]);
+    await assert.rejects(
+      bot.receive(call(3, batch)),
+      /Invalid (position|region)/,
+    );
+    assert.deepEqual(events, ["frame", fixed, "frame"]);
+  }
+});
+test("Codex does not replan runtime failures or report success for a rejected tool", async () => {
+  const { bot, events } = client();
+  await bot.ask("Click the test button.");
+  await bot.receive({
+    ...tool,
+    params: {
+      ...tool.params,
+      arguments: { steps: [{ action: "click", x: 5200, y: 20 }] },
+    },
+  });
+  await bot.receive({
+    method: "turn/completed",
+    params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+  });
+  assert.deepEqual(events, [
+    "frame",
+    "No actions ran. Check the target and ask again.",
+  ]);
+  const runtime = client(Mock, {
+    act: async () => {
+      throw Error("Invalid position");
+    },
+  });
+  await runtime.bot.ask("Test the same button.");
+  await assert.rejects(runtime.bot.receive(tool), /Invalid position/);
+  assert.ok(!runtime.bot.server.messages.some((m) => m.result));
 });
 test("local speech segmentation rejects short noises and sends a WAV after pause", () => {
   const clips = [];

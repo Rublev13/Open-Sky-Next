@@ -250,6 +250,13 @@ const pages = {
         browsable.includes(prefs.provider) ||
         ["custom", "ollama"].includes(prefs.provider)) &&
         section("models", tr("More models"), ""),
+      prefs.provider === "custom" &&
+        toggles(
+          tr("Disable model thinking"),
+          tr("For compatible Qwen servers"),
+          prefs.disableThinking,
+          attempt((on) => set("disableThinking", on)),
+        ),
       chat &&
         row(
           tr("Speed"),
@@ -355,8 +362,16 @@ const pages = {
         tr("On your network or online"),
         setup("server"),
       ),
-      opens("Claude Code · Gemini CLI", "MCP · " + tr("Open the guide"), () =>
-        sky.invoke("getKey", "clients").catch(fail),
+      opens(
+        "Claude Code · Gemini · Antigravity",
+        "MCP · " + tr("Open the guide"),
+        () =>
+          sky
+            .invoke(
+              "openLink",
+              "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/clients.md",
+            )
+            .catch(fail),
       ),
       tip(tr("Your current AI stays connected until the new one works.")),
     ];
@@ -371,6 +386,15 @@ const pages = {
       ),
       section("language", tr("Language"), languageName(prefs.language)),
       prefs.voice &&
+        prefs.hasGigaAM &&
+        prefs.hears === "here" &&
+        toggles(
+          "GigaAM v4 E2E-RNN-T",
+          prefs.gigaam ? "RU · EN · Q8_0 · 243 MB" : "Whisper",
+          prefs.gigaam,
+          attempt((on) => set("gigaam", on)),
+        ),
+      prefs.voice &&
         toggles(
           tr("Start listening when Open Sky Next opens"),
           prefs.hears === "ai" &&
@@ -382,6 +406,34 @@ const pages = {
           attempt((on) => set("autoListen", on)),
         ),
       hearing(),
+      prefs.voice &&
+        prefs.provider === "gemini" &&
+        toggles(
+          tr("Play Gemini Live replies"),
+          tr("Use headphones. Confirm actions with a click or keys."),
+          prefs.playVoice,
+          attempt((on) => set("playVoice", on)),
+        ),
+      prefs.voice &&
+        (prefs.hears === "here" || prefs.provider === "chatgpt") &&
+        toggles(
+          tr("Wait longer for speech"),
+          tr("Give me time to finish a sentence"),
+          prefs.longPauses,
+          attempt((on) => set("longPauses", on)),
+        ),
+      prefs.voice &&
+        prefs.hears === "here" &&
+        prefs.packagedVoice &&
+        prefs.onboarded &&
+        opens(
+          tr("Test my microphone"),
+          tr("Local only. No desktop actions."),
+          () => {
+            closeSettings();
+            sky.invoke("openSetup", "voice").catch(fail);
+          },
+        ),
     ];
   },
   language() {
@@ -709,7 +761,11 @@ async function onShortcutKey(event) {
     result.keys?.length ? caps(result.keys) : caps([]),
     tip(
       result.error === "unsuitable"
-        ? tr("Hold Control, Option or Command and press another key with it.")
+        ? tr(
+            prefs.platform === "darwin"
+              ? "Hold Control, Option or Command and press another key with it."
+              : "Use Ctrl or Alt with another key.",
+          )
         : owner
           ? tr("{app} already uses this one. Pick another.", { app: owner })
           : tr("Another app already uses this one. Pick another."),
@@ -797,6 +853,8 @@ function go(next) {
 }
 function openSettings(next = "main") {
   if (prefs?.wayland) return;
+  if (prefs?.platform === "win32" && prefs.autoListen && !voice && !busy)
+    sky.send("stop", "settings");
   closeSheet();
   positions.clear();
   page = "";
@@ -811,6 +869,8 @@ function closeSettings() {
   page = "";
   refresh();
   input.focus();
+  // Opening a notice can also close Settings. Let that UI settle first.
+  queueMicrotask(resumeChoice);
 }
 function settingsBack() {
   const back = titles[page]?.[1];

@@ -72,6 +72,63 @@ test("checking a key sends it to its own service and never repeats it in errors"
   }
 });
 
+test("the official Anthropic server accepts the picker and an explicit model without a billable image probe", async () => {
+  const key = "sk-ant-api03-example";
+  const base = "https://api.anthropic.com/v1";
+  const seen = [];
+  const request = async (url, init) => {
+    assert.equal(init.redirect, "error");
+    assert.equal(init.body, undefined);
+    assert.equal(init.headers["x-api-key"], key);
+    assert.equal(init.headers["anthropic-version"], "2023-06-01");
+    assert.equal(init.headers.Authorization, undefined);
+    seen.push(url);
+    return Response.json({
+      data: [
+        {
+          id: "claude-test",
+          capabilities: { image_input: { supported: true } },
+        },
+        {
+          id: "claude-text",
+          capabilities: { image_input: { supported: false } },
+        },
+        { id: "claude-test" },
+        { id: "bad/identifier" },
+      ],
+    });
+  };
+  const list = await inspectServer(base + "/", key, request);
+  assert.equal(list.connection, "anthropic");
+  assert.equal(list.root, base);
+  assert.deepEqual(list.models, [{ id: "claude-test", sees: null }]);
+  const named = await inspectServer(base, key, request, "claude-other");
+  assert.equal(named.connection, "anthropic");
+  assert.deepEqual(named.models, [
+    { id: "claude-other", sees: null, named: true },
+  ]);
+  assert.deepEqual(seen, [base + "/models", base + "/models/claude-other"]);
+});
+test("a server check cannot send an Anthropic credential to another service or accept a subscription token", async () => {
+  let probes = 0;
+  for (const [url, key] of [
+    ["https://api.anthropic.com.example.org/v1", "sk-ant-api03-example"],
+    ["https://api.anthropic.com:8443/v1", "sk-ant-api03-example"],
+    ["https://api.anthropic.com/foo", "sk-ant-api03-example"],
+    ["http://localhost:1234/v1", "sk-ant-api03-example"],
+    ["https://api.anthropic.com/v1", "sk-ant-oat01-example"],
+    ["https://api.anthropic.com/v1", "sk-proj-example"],
+  ]) {
+    await assert.rejects(
+      inspectServer(url, key, async () => {
+        probes++;
+        return Response.json({ data: [] });
+      }),
+      /Anthropic API key/,
+    );
+  }
+  assert.equal(probes, 0);
+});
 test("an unencrypted server address must be on this computer or the home network", () => {
   for (const url of [
     "http://127.0.0.1:8080/v1",

@@ -4,6 +4,7 @@ const panel = $("bar");
 const wave = new Wave($("wave"));
 $("go").append(draw("mic"));
 $("stop").append(draw("stop"));
+$("dismissReply").append(draw("close"));
 
 let prefs,
   // What the bar is doing. Only the main process changes it, except for a
@@ -38,9 +39,15 @@ function wantedWidth() {
   if (mode === "idle" && (!hint || input.value))
     return over || input.value ? 320 : 240;
   if (mode === "listening" && !said) return 190;
-  const style = getComputedStyle(input);
+  const style = getComputedStyle(mode === "paused" ? $("words") : input);
   measure.font = style.font || style.fontSize + " sans-serif";
-  const extra = { listening: 180, paused: 88 + $("carry").offsetWidth };
+  const extra = {
+    listening: 180,
+    paused:
+      96 +
+      $("carry").offsetWidth +
+      ($("stop").hidden ? 0 : $("stop").offsetWidth),
+  };
   return Math.min(
     400,
     Math.max(
@@ -65,8 +72,12 @@ function fit() {
 }
 new ResizeObserver(fit).observe(panel);
 // Long pages scroll inside the sheet, so the bar stays in reach.
-function setRoom() {
-  const room = Math.max(160, (screen.availHeight || 800) - 24);
+function setRoom(height) {
+  // The main process fits the window in DIPs. Chromium can still report
+  // the old display for a frame when crossing a monitor boundary.
+  const available =
+    Number.isFinite(height) && height > 0 ? height : screen.availHeight || 800;
+  const room = Math.max(84, available - 24);
   $("settings").style.maxHeight = room + "px";
   $("sheet").style.maxHeight = room - 42 + "px";
 }
@@ -93,6 +104,12 @@ function refresh() {
       : hint || tr("Ask Open Sky Next…");
   $("words").hidden = idle || (mode === "listening" && !said);
   $("words").textContent = said;
+  $("words").title =
+    mode === "waiting" && prefs?.platform === "win32"
+      ? tr(
+          "The approval window can be hidden on a stream. Review it on the PC or press Stop.",
+        )
+      : "";
   $("rec").hidden = !recording;
   $("wave").hidden = mode !== "listening";
   $("gear").hidden = !idle || !!prefs?.wayland;
@@ -104,6 +121,15 @@ function refresh() {
   $("mark").hidden = !["working", "done"].includes(mode);
   $("mark").className = "st " + (mode === "done" ? "ok" : "go");
   $("stop").hidden = !(running || recording);
+  const dismiss = $("dismissReply");
+  dismiss.hidden =
+    !idle ||
+    running ||
+    open ||
+    $("sheet").hidden ||
+    $("sheet").dataset.kind !== "reply";
+  dismiss.title = tr("Close");
+  dismiss.setAttribute("aria-label", dismiss.title);
   // Typing works without a microphone. The button then sends what's written.
   const voiceOff = prefs?.wayland || prefs?.voice === false;
   $("go").hidden =
@@ -277,6 +303,11 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "notice") return notice(problem);
   if (kind === "paused") return show("paused", text);
   if (kind === "missed" || kind === "note") {
+    if (voice) {
+      show("listening");
+      showReply(text);
+      return announce(text);
+    }
     show("idle");
     hint = text;
     announce(text);
@@ -325,9 +356,63 @@ function releaseDisplay() {
   frameCanvas.width = 0;
   opening = null;
 }
+// Replies use an output-only branch. The microphone worklet has no
+// connection from these sources. A slow sink must never block listening.
+const replySources = new Set();
+let replyEnd = 0;
+function silenceReply() {
+  replyEnd = 0;
+  for (const source of replySources) {
+    source.onended = null;
+    try {
+      source.stop();
+    } catch {}
+    source.disconnect();
+  }
+  replySources.clear();
+}
+function playReply(data) {
+  if (!data) return silenceReply();
+  if (
+    !voice ||
+    !audioReady ||
+    !context ||
+    mode === "waiting" ||
+    !ArrayBuffer.isView(data) ||
+    data.byteLength < 2 ||
+    data.byteLength > 96000 ||
+    data.byteLength % 2 ||
+    replySources.size >= 128
+  )
+    return;
+  const start = Math.max(context.currentTime, replyEnd);
+  const length = data.byteLength / 2;
+  if (start + length / 24000 > context.currentTime + 6) return;
+  try {
+    const audio = context.createBuffer(1, length, 24000);
+    const samples = audio.getChannelData(0);
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (let i = 0; i < length; i++)
+      samples[i] = view.getInt16(i * 2, true) / 32768;
+    const source = context.createBufferSource();
+    source.buffer = audio;
+    source.connect(context.destination);
+    source.onended = () => {
+      source.disconnect();
+      replySources.delete(source);
+    };
+    replySources.add(source);
+    source.start(start);
+    replyEnd = start + audio.duration;
+  } catch {
+    silenceReply();
+  }
+}
 function reset() {
+  pendingChoice = undefined;
   version++;
   releaseDisplay();
+  silenceReply();
   clearTimeout(audioTimer);
   context?.close();
   context = null;
@@ -337,9 +422,14 @@ function reset() {
   if (!["idle", "done", "paused"].includes(mode)) show("idle");
   refresh();
 }
-async function startVoice(automatic, trialId) {
+async function startVoice(automatic, trialId, resumeId) {
   const v = version;
-  const session = await sky.invoke("voice", automatic, trialId);
+  const session = await sky.invoke(
+    "voice",
+    automatic,
+    trialId,
+    ...(resumeId === undefined ? [] : [resumeId]),
+  );
   if (v !== version || !session) return;
   voice = true;
   show("listening");
@@ -412,13 +502,13 @@ let starting;
 // Stop clears the bar before a startup error shows. Only a new message or
 // request may replace that error.
 let startErrorTimer;
-async function beginVoice(automatic = false, trialId) {
+async function beginVoice(automatic = false, trialId, resumeId) {
   if (starting === version) return;
   clearTimeout(startErrorTimer);
   if ($("sheet").dataset.kind === "offer") closeSheet();
   const requested = (starting = version);
   try {
-    await startVoice(automatic, trialId);
+    await startVoice(automatic, trialId, resumeId);
   } catch (e) {
     // Stop can close the AudioContext while addModule is still loading.
     // A cancelled start must never shut down the next recording.
@@ -432,8 +522,32 @@ async function beginVoice(automatic = false, trialId) {
 // The bar was just opened. Listen, unless there's something to read first or
 // the microphone isn't allowed yet. Opening the bar never asks for that.
 let opened = false,
+  pendingChoice,
   // From opening until the first words. Typing is still possible then.
   waiting = false;
+async function resumeChoice() {
+  if (pendingChoice === undefined || !$("settings").hidden) return;
+  const id = pendingChoice;
+  pendingChoice = undefined;
+  if (
+    prefs?.platform !== "win32" ||
+    !prefs.autoListen ||
+    prefs.voice === false ||
+    !prefs.configured ||
+    !prefs.onboarded ||
+    prefs.hears !== "here" ||
+    !["test", "ready"].includes(prefs.permissions?.mic) ||
+    voice ||
+    busy ||
+    mode !== "idle" ||
+    input.value ||
+    !$("sheet").hidden
+  )
+    return;
+  waiting = true;
+  await beginVoice(true, undefined, id);
+  if (!voice) waiting = false;
+}
 async function listenOnOpen() {
   if (!opened || !settled) return;
   opened = false;
@@ -454,14 +568,27 @@ function typeInstead(e) {
   if (paused) show("idle");
   // After a pause the microphone can still be on.
   if (!paused || voice) {
+    const resume =
+      voice &&
+      !busy &&
+      prefs?.autoListen &&
+      prefs.platform === "win32" &&
+      prefs.hears === "here";
     reset();
-    sky.send("stop");
+    if (resume) sky.send("stop", "typing");
+    else sky.send("stop");
   }
   input.value += e.key;
   refresh();
   input.focus();
 }
 $("stop").onclick = () => sky.send("stop");
+$("dismissReply").onclick = () => {
+  if ($("dismissReply").hidden || voice || busy || mode !== "idle") return;
+  closeSheet();
+  refresh();
+  sky.send("hide");
+};
 $("carry").onclick = () => sky.send("next", "carry");
 document.onkeydown = (e) => {
   if (e.isComposing) return;
@@ -484,6 +611,11 @@ function capture() {
       .getDisplayMedia({ video: { frameRate: 24 }, audio: false })
       .catch((cause) => {
         if (v !== displayVersion) throw Error("Cancelled");
+        if (prefs?.platform === "win32" && cause?.name === "NotReadableError")
+          throw Error(
+            "Windows couldn’t capture this screen. Check screen capture permissions in Windows, then test access again.",
+            { cause },
+          );
         throw Error("Open Sky Next couldn’t see the screen.", { cause });
       });
     if (v !== displayVersion) {
@@ -595,9 +727,43 @@ sky.on("ui", async (name, data) => {
     case "listen":
       if (!voice) beginVoice(false, data);
       break;
+    case "modelChosen":
+      pendingChoice = data;
+      await resumeChoice();
+      break;
+    case "resumeVoice": {
+      if (
+        voice ||
+        busy ||
+        !prefs?.autoListen ||
+        input.value ||
+        !$("settings").hidden
+      )
+        break;
+      const current = version;
+      await beginVoice(true, undefined, data.id);
+      if (
+        current === version &&
+        voice &&
+        !busy &&
+        (data.kind === "reply" || data.kind === "note")
+      )
+        finish(data);
+      break;
+    }
+    case "play":
+      playReply(data);
+      break;
     case "review":
+      if (data) silenceReply();
       // The question has its own window, right on top of the bar.
-      if (data) show("waiting", tr("Waiting for you"));
+      if (data)
+        show(
+          "waiting",
+          prefs?.platform === "win32"
+            ? tr("Review on this PC")
+            : tr("Waiting for you"),
+        );
       else if (mode === "waiting") show(voice ? "listening" : "working");
       break;
     case "status":
@@ -607,7 +773,11 @@ sky.on("ui", async (name, data) => {
       show("working", data);
       break;
     case "listening":
-      if (voice) show("listening");
+      if (voice) {
+        waiting = false;
+        if ($("sheet").dataset.kind === "reply") closeSheet();
+        show("listening");
+      }
       break;
     case "answering": {
       clearTimeout(startErrorTimer);
@@ -654,7 +824,7 @@ sky.on("ui", async (name, data) => {
       reset();
       break;
     case "room":
-      setRoom();
+      setRoom(data);
       fit();
       break;
     case "release":
@@ -662,6 +832,7 @@ sky.on("ui", async (name, data) => {
       releaseDisplay();
       break;
     case "cancel":
+      silenceReply();
       if (recorder?.state === "recording") recorder.stop();
       break;
     case "media":

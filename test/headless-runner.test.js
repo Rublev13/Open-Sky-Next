@@ -448,18 +448,21 @@ test("open uses fixed tables per platform without a shell", async () => {
   const run = fakeSpawn(calls);
   const launched = [];
   const driver = { launch: async (name) => launched.push(name) };
+  const windows = process.env.SystemRoot || "C:\\Windows";
 
   await createOpen({ platform: "darwin", home, exec, run })("calculator");
   await createOpen({ platform: "darwin", home, exec, run })("downloads");
   await createOpen({ platform: "win32", home, exec, run })("notes");
+  await createOpen({ platform: "win32", home, exec, run })("calculator");
   await createOpen({ platform: "win32", home, exec, run })("settings");
   await createOpen({ platform: "linux", home, exec, run })("downloads");
   await createOpen({ platform: "linux", home, exec, run, driver })("files");
   assert.deepEqual(calls, [
     ["/usr/bin/open", "-a", "Calculator"],
     ["/usr/bin/open", path.join(home, "Downloads")],
-    ["notepad.exe"],
-    ["explorer.exe", "ms-settings:"],
+    [path.win32.join(windows, "System32", "notepad.exe")],
+    [path.win32.join(windows, "System32", "calc.exe")],
+    [path.win32.join(windows, "explorer.exe"), "ms-settings:"],
     ["xdg-open", path.join(home, "Downloads")],
   ]);
   assert.deepEqual(launched, ["files"]);

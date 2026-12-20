@@ -137,6 +137,25 @@ function target(ax) {
   return { window, control: controls[0] };
 }
 
+test("macOS never asks AppKit on a worker to hit-test a point inside our own window", (t) => {
+  const ax = fixture(t);
+  const excluded = [{ x: -729, y: 78, width: 36, height: 24 }];
+  assert.deepEqual(ax.snapshot({ excluded }).controls, []);
+  assert.deepEqual(ax.hits, []);
+  const at = { x: -710, y: 90 };
+  assert.equal(ax.snapshot({ excluded, at }), null);
+  assert.deepEqual(ax.hits, []);
+  const item = target(ax);
+  ax.hits.length = 0;
+  assert.equal(ax.matches({ ...item, excluded }), false);
+  assert.equal(ax.press({ ...item, excluded }), false);
+  assert.deepEqual(ax.performed, []);
+  assert.deepEqual(ax.hits, []);
+  assert.equal(
+    ax.matches({ ...item, excluded: [{ x: 0, y: 0, width: 440, height: 64 }] }),
+    true,
+  );
+});
 test("macOS returns stable opaque IDs and absolute logical coordinates", (t) => {
   const ax = fixture(t);
   const first = target(ax);

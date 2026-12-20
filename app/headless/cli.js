@@ -50,6 +50,12 @@ Ctrl+C cancels the current request. Press it again to exit.
 `;
 }
 
+// Match the desktop's literal type payload. Other requests still discard
+// surrounding whitespace, including empty lines in stdin mode.
+function requestText(line) {
+  const start = line.trimStart();
+  return /^type [\s\S]*\S/i.test(start) ? start : start.trimEnd();
+}
 function parse(argv) {
   let parsed;
   try {
@@ -67,7 +73,10 @@ function parse(argv) {
   } catch (e) {
     throw usageError(e.message);
   }
-  return { ...parsed.values, request: parsed.positionals.join(" ").trim() };
+  return {
+    ...parsed.values,
+    request: requestText(parsed.positionals.join(" ")),
+  };
 }
 
 function selectProvider(options, env = process.env, table = providers) {
@@ -100,8 +109,15 @@ function selectProvider(options, env = process.env, table = providers) {
   if (entry.env && !env[entry.env])
     throw usageError("Set " + entry.env + " to use " + id + ".");
   const model = options.model ?? entry.model ?? defaults[id] ?? "";
-  if (id === "custom" && !model)
-    throw usageError("Pass --model with the model ID your gateway uses.");
+  if (id === "custom" && !model) {
+    const error = usageError(
+      "Pass --model with the model ID your gateway uses.",
+    );
+    // Only environment discovery is optional for built-ins. An explicit
+    // --provider remains a configuration request, even for an offline step.
+    if (options.provider == null) error.unconfigured = true;
+    throw error;
+  }
   return {
     id,
     model,
@@ -402,24 +418,31 @@ async function main({
   try {
     options = parse(argv);
   } catch (e) {
-    stderr.write(e.message + "\nRun opensky-cli --help for usage.\n");
+    const flags = argv.slice(
+      0,
+      argv.includes("--") ? argv.indexOf("--") : argv.length,
+    );
+    reporter({ json: flags.includes("--json"), stdout, stderr })({
+      type: "error",
+      message: e.message + "\nRun opensky-cli --help for usage.",
+    });
     return 2;
   }
   if (options.help) {
     stdout.write(usage(table));
     return 0;
   }
+  const emit = reporter({ json: options.json, stdout, stderr });
   try {
     provider = selectProvider(options, settings, table);
   } catch (e) {
     // Built-in commands need no model, so only a request that does fails.
     if (!e.unconfigured) {
-      stderr.write(e.message + "\n");
+      emit({ type: "error", message: e.message });
       return e.exit ?? 1;
     }
     provider = { missing: e };
   }
-  const emit = reporter({ json: options.json, stdout, stderr });
   const { approve = terminalApprover() } = deps;
   let session, input;
   try {
@@ -440,7 +463,7 @@ async function main({
       },
     });
   } catch (e) {
-    stderr.write(e.message + "\n");
+    emit({ type: "error", message: e.message });
     return 1;
   }
   const oneShot = !!options.request;
@@ -465,7 +488,7 @@ async function main({
   try {
     for await (const line of input ?? [options.request]) {
       if (exiting) break;
-      const text = line.trim();
+      const text = requestText(line);
       if (!text) continue;
       const result = await session.run(text);
       if (!result.ok)

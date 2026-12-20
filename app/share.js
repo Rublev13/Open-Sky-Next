@@ -8,9 +8,9 @@ class WorkScreen {
   all() {
     return this.screen.getAllDisplays?.() ?? [];
   }
-  options() {
+  options(includeSingle = false) {
     const displays = this.all();
-    if (displays.length < 2 && this.id == null) return [];
+    if (!includeSingle && displays.length < 2 && this.id == null) return [];
     const main = this.screen.getPrimaryDisplay().id;
     return displays
       .filter((d) => this.unique(d.id, displays))
@@ -31,7 +31,7 @@ class WorkScreen {
     if (matches.length === 1) return matches[0];
   }
   choose(id) {
-    if (!this.options().some((d) => d.id === id)) throw Error(missing);
+    if (!this.options(true).some((d) => d.id === id)) throw Error(missing);
     this.id = this.all().length > 1 ? id : undefined;
     this.disconnected = false;
   }

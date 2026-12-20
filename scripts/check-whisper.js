@@ -7,6 +7,7 @@ const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { WhisperServer, programs } = require("../app/whisper");
+const { packagedFolder } = require("./packaged-folder");
 const { transcribe, usePackagedWhisper } = require("../app/local-services");
 
 const sample = {
@@ -14,7 +15,7 @@ const sample = {
   url: "https://raw.githubusercontent.com/ggml-org/whisper.cpp/96ec4d9823e9d0211944172da35f9f29134af990/samples/jfk.wav",
   sha256: "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
 };
-const folder = path.resolve(
+const folder = packagedFolder(
   process.argv[2] ||
     path.join(
       __dirname,

@@ -298,7 +298,15 @@ app
         workArea: { ...display.workArea, height: 320 },
       });
       await open("main");
-      await run('$("settings").style.maxHeight = "296px"; fit()');
+      screen.emit(
+        "display-metrics-changed",
+        {},
+        screen.getDisplayMatching(bar.getBounds()),
+        ["workArea"],
+      );
+      await check(
+        '$("settings").style.maxHeight === "296px" && $("sheet").style.maxHeight === "254px"',
+      );
       await check("innerWidth === 352 && innerHeight <= 297");
       await run('$("settings").scrollTop = $("settings").scrollHeight');
       assert(await run('$("settings").scrollTop > 0'));
@@ -315,7 +323,8 @@ app
       assert.equal(await run('$("settings").scrollTop'), top);
     } finally {
       screen.getDisplayMatching = matchDisplay;
-      await run("setRoom(); fit()");
+      screen.emit("display-metrics-changed", {}, display, ["workArea"]);
+      await check('$("settings").style.maxHeight !== "296px"');
     }
     console.log("Every settings page fits the bar and names its buttons");
 
@@ -442,6 +451,11 @@ app
     // Switching opens setup at that step. The connection that worked stays
     // until the new one does.
     await open("switch");
+    await run(row("Claude Code · Gemini · Antigravity") + ".click()");
+    await until(() => shell.opened.length > 0, "the external client guide");
+    assert.deepEqual(shell.opened.splice(0), [
+      "https://github.com/Rublev13/Open-Sky-Next/blob/main/docs/clients.md",
+    ]);
     await run(row("API key") + ".click()");
     const setupWindow = () =>
       BrowserWindow.getAllWindows().find((w) =>
@@ -564,6 +578,22 @@ app
       'prefs.provider === "custom" && prefs.model === "@org/vision+local" && prefs.configured',
     );
     assert(!JSON.stringify(await prefs()).includes("synthetic-gateway-key"));
+    await open("switch");
+    await run(row("Google") + ".click()");
+    await check(
+      'prefs.provider==="google" && page==="ai" && prefs.hears==="here"',
+    );
+    assert.equal(keys.seen.at(-1)[0], "google");
+    assert.equal(keys.seen.at(-1)[2], "AIza" + "x".repeat(35));
+    assert(!JSON.stringify(await prefs()).includes("AIza"));
+    await open("switch");
+    await run(row("OpenRouter") + ".click()");
+    await check('prefs.provider==="openrouter" && page==="ai"');
+    assert.equal(keys.seen.at(-1)[0], "openrouter");
+    await run(
+      'sky.invoke("connect", { connection: "custom", model: "@org/vision+local", address: "https://gateway.example.com/team/v1" })',
+    );
+    await check('prefs.provider==="custom"');
     console.log("Switching AI keeps keys private and bound to their service");
 
     const send = (value) =>
@@ -823,6 +853,11 @@ app
     // Save and run through the real command bar before configuring a model.
     await send('save workflow badge ["label Ready"]');
     await check('said === "Saved badge"');
+    await send("inspect workflow badge");
+    await check(
+      '$("sheet").querySelector("ol li")?.textContent==="label Ready" && $("sheet").innerText.includes("No inputs") && !$("sheet").hidden',
+    );
+    await run("closeSheet()");
     await send("run workflow badge");
     await check('said === "Workflow complete"');
     await waitForLabel("Ready");
@@ -852,6 +887,9 @@ app
     await check("innerHeight > 200 && innerHeight < 340 && innerWidth === 352");
     const reply = 'document.querySelector(".reply")';
     await check(
+      '!!$("dismissReply") && !$("dismissReply").hidden && $("dismissReply").title===tr("Close")',
+    );
+    await check(
       `panel.scrollWidth <= panel.clientWidth && ${reply}.scrollHeight > ${reply}.clientHeight`,
     );
     // Streaming replies send the full text so far, then the final answer.
@@ -877,6 +915,7 @@ app
     const lead = "See https://example.org first.";
     bar.webContents.send("ui", "answering", lead);
     await check(`${reply}.querySelector("a") !== null`);
+    await check('$("dismissReply").hidden && !$("stop").hidden');
     await run(`${reply}.querySelector("a").focus()`);
     bar.webContents.send("ui", "answering", lead + "\nMore");
     await check(`${reply}.textContent.endsWith("More")`);
@@ -902,6 +941,18 @@ app
     );
     await until(() => !bar.isVisible(), "Esc to close the reply, then hide");
     secondLaunch([], false);
+    await check('$("sheet").hidden && $("dismissReply").hidden');
+    await run('finish({ kind: "reply", text: "Test ".repeat(440) })');
+    await run('document.querySelector(".reply").scrollTop = 500');
+    await check(
+      'document.querySelector(".reply").scrollTop > 0 && !$("dismissReply").hidden && $("dismissReply").getBoundingClientRect().right<=innerWidth && $("dismissReply").getBoundingClientRect().bottom<=42',
+    );
+    await run('$("dismissReply").click()');
+    await until(
+      () => !bar.isVisible(),
+      "one click hides the completed, scrolled reply",
+    );
+    secondLaunch([], false);
     await check(
       '$("sheet").hidden && innerWidth === 240 && innerHeight === 42',
     );
@@ -911,7 +962,9 @@ app
     await check(
       "innerWidth === 240 && innerHeight === 42 && document.activeElement === input",
     );
-    console.log("Compact bar, long reply and settings round trip passed");
+    console.log(
+      "Compact bar, long reply, one-click close and settings round trip passed",
+    );
     await send("label مرحبًا");
     await check('said === "Done"');
     await waitForLabel("مرحبًا");
@@ -1008,6 +1061,7 @@ app
               return Response.json({ text: "Press down" });
             };
             for (const next of [dialog, null]) {
+              const before = transcriptions;
               target.focus();
               secondLaunch([], false);
               assert(bar.isFocused());
@@ -1017,13 +1071,17 @@ app
               });
               const session = await run('sky.invoke("voice")');
               assert.equal(driver.active(), next ? other : null);
+              assert.equal(session.rate, 16000);
+              assert.equal(session.capture, false);
+              await run('voice=true; show("listening")');
               speak();
-              assert.equal(session, undefined);
               await check(
-                '$("sheet").innerText.includes("Click the window") && !busy',
+                'voice && mode==="listening" && $("sheet").innerText.includes("listening") && $("carry").hidden && !busy',
               );
-              assert.equal(transcriptions, 0);
+              assert.equal(transcriptions, before + 1);
               assert.deepEqual(keys, []);
+              await run('sky.send("stop")');
+              await check("!voice && !busy");
               if (next) dialog.hide();
             }
 
@@ -1033,6 +1091,7 @@ app
             secondLaunch([], false);
             bar.once("hide", () => target.focus());
             assert(await run('sky.invoke("voice")'));
+            await run('voice=true; show("listening")');
             assert(bar.isVisible() && !bar.isFocused());
             assert(target.isFocused());
 
@@ -1044,8 +1103,12 @@ app
             secondLaunch([], false);
             assert(bar.isFocused());
             await check(
-              'mode === "paused" && said === "Paused. You took over."',
+              'mode === "listening" && voice && !busy && $("carry").hidden && !$("stop").hidden && $("sheet").innerText.includes("cancelled")',
             );
+            transcript.resolve(Response.json({ text: "Press down" }));
+            await wait(100);
+            assert.deepEqual(keys, []);
+            assert(await run('mode === "listening" && voice && !busy'));
           } finally {
             bar.blur = blur;
             driver.press = press;
@@ -1249,6 +1312,17 @@ app
     bar.webContents.send("ui", "opened");
     await check('voice && audioReady && mode === "listening"');
     assert.ok(voiceCalls > voiceBefore, "opening the bar should call voice");
+    // Test the real structured-clone boundary and Web Audio scheduling with
+    // two seconds of silence. Nothing audible is sent to the speakers.
+    bar.webContents.send("ui", "play", Buffer.alloc(96000));
+    await check(
+      "replySources.size === 1 && [...replySources][0].buffer.sampleRate === 24000 && [...replySources][0].buffer.duration === 2",
+    );
+    bar.webContents.send("ui", "review", true);
+    await check('replySources.size === 0 && mode === "waiting"');
+    bar.webContents.send("ui", "review", false);
+    await check('voice && audioReady && mode === "listening"');
+    console.log("Gemini PCM scheduling and silence on review passed");
     // Typing instead stops listening, and no letter gets lost.
     await run(
       'document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }))',
@@ -1348,6 +1422,19 @@ app
         displayAnswers = null;
       }
       if (process.platform === "win32") {
+        await run(`(async()=>{
+          const real=navigator.mediaDevices.getDisplayMedia;
+          window.captureAttempts=0;
+          try{
+            navigator.mediaDevices.getDisplayMedia=async()=>{
+              captureAttempts++;throw new DOMException("private OS details","NotReadableError");
+            };
+            window.captureFault=await capture().catch(error=>error.message);
+          }finally{navigator.mediaDevices.getDisplayMedia=real;}
+        })()`);
+        await check(
+          '!opening && !display && captureAttempts===1 && captureFault.includes("screen capture permissions") && !captureFault.includes("private OS")',
+        );
         // Ask this computer which screen is the main one. No picture is taken.
         const real = await desktopCapturer.getSources({
           types: ["screen"],
@@ -1430,6 +1517,7 @@ app
     // The bar and its settings follow the language of the computer.
     for (const [locale, ask, language] of [
       ["ko-KR", "Open Sky Next에 요청하세요…", "ko"],
+      ["ru-RU", "Спросите Open Sky Next…", "ru"],
       ["zh-Hans", translate("zh-Hans", "Ask Open Sky Next…"), "zh-Hans"],
       ["zh-Hant", translate("zh-Hant", "Ask Open Sky Next…"), "zh-Hant"],
     ]) {
@@ -1445,7 +1533,7 @@ app
       );
       await run("closeSettings()");
     }
-    console.log("Korean and Chinese bar and settings passed");
+    console.log("Russian, Korean and Chinese bar and settings passed");
     // Quit is in the menu. Only an entry the menu offers can do something.
     const { Presence, entries } = require("../app/presence");
     assert.equal(

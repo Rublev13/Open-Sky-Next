@@ -3,6 +3,21 @@ const assert = require("node:assert/strict");
 const { cost, named, needsHand } = require("../app/controls/cost");
 const { question, visible } = require("../app/controls/question");
 const { Answer, spokenAnswer } = require("../app/controls/answer");
+
+test("a Russian review only accepts the complete button label and understands a spoken refusal", () => {
+  const words = { yes: "Разрешить", no: "Не отправлять" };
+  assert.equal(spokenAnswer("Разрешить.", words), true);
+  for (const refusal of [
+    "Нет.",
+    "Стоп!",
+    "Отмена",
+    "Не отправлять.",
+    "Не разрешать",
+  ])
+    assert.equal(spokenAnswer(refusal, words), false);
+  for (const phrase of ["Да", "Можно", "Не разрешить", "Разрешить и заплатить"])
+    assert.notEqual(spokenAnswer(phrase, words), true);
+});
 const { Guard } = require("../app/controls/guard");
 const { translate } = require("../app/i18n");
 const tr = (text, values) => translate("en", text, values);

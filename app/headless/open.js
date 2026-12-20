@@ -6,7 +6,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { folders, programs } = require("../commands");
-const { windowsApps, openWindowsApp } = require("../windows-apps");
+const {
+  windowsApps,
+  openWindowsApp,
+  systemProgram,
+} = require("../windows-apps");
 
 const folderNames = {
   desktop: "Desktop",
@@ -15,7 +19,7 @@ const folderNames = {
   pictures: "Pictures",
   videos: "Videos",
 };
-const launchers = { darwin: "/usr/bin/open", win32: "explorer.exe" };
+const launchers = { darwin: "/usr/bin/open" };
 
 function detach(file, args, run = spawn) {
   return new Promise((resolve, reject) => {
@@ -42,7 +46,10 @@ function createOpen({
   openApp = openWindowsApp,
 } = {}) {
   const mac = platform === "darwin";
-  const launcher = launchers[platform] || "xdg-open";
+  const launcher =
+    platform === "win32"
+      ? systemProgram("explorer.exe")
+      : launchers[platform] || "xdg-open";
   return async function open(name) {
     if (folders.includes(name)) {
       const dir = path.join(home, folderNames[name]);
@@ -60,7 +67,8 @@ function createOpen({
     if (platform === "linux") return driver.launch(name);
     const target = programs[name][mac ? 0 : 1];
     if (mac) await exec(launcher, ["-a", target]);
-    else if (target.endsWith(".exe")) await detach(target, [], run);
+    else if (target.endsWith(".exe"))
+      await detach(systemProgram(target), [], run);
     else await detach(launcher, [target], run);
   };
 }

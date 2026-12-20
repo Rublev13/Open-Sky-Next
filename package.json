@@ -1,7 +1,7 @@
 {
   "name": "open-sky-next",
   "productName": "Open Sky Next",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "private": true,
   "description": "Control your desktop by voice or text",
   "author": "Open Sky Next contributors, Saad Kamal and Opensky contributors",
@@ -12,7 +12,9 @@
     "test": "node --test",
     "pack": "npm run servers && electron-builder --dir --config.appId=app.openskynext.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"Open Sky Next Dev\"",
     "dist": "npm run servers && electron-builder",
-    "servers": "node scripts/whisper.js && node scripts/llama.js",
+    "servers": "node scripts/whisper.js && node scripts/llama.js && node scripts/gigaam.js",
+    "gigaam": "node scripts/gigaam.js",
+    "test:gigaam": "node scripts/check-gigaam.js",
     "whisper": "node scripts/whisper.js",
     "test:whisper": "node scripts/check-whisper.js",
     "test:llama": "node scripts/check-llama.js",
@@ -23,6 +25,10 @@
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
     "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Open-Sky-Next-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
+    "test:codex": "node scripts/check-codex-tool.js",
+    "test:voice": "node scripts/start.js scripts/check-voice.js",
+    "test:windows-target": "node scripts/start.js scripts/check-windows-target.js",
+    "test:local-action": "node scripts/check-local-action.js",
     "test:gnome": "node scripts/start.js scripts/check-gnome.js",
     "test:gemini": "node scripts/check-gemini.js",
     "test:local": "node scripts/start.js scripts/check-local.js",
@@ -91,6 +97,19 @@
     },
     "win": {
       "extraResources": [
+        {
+          "from": "vendor/gigaam/win-${arch}",
+          "to": "gigaam",
+          "filter": [
+            "gigaam.exe",
+            "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+            "GigaAM-LICENSE.txt",
+            "transcribe-LICENSE.txt",
+            "ggml-LICENSE.txt",
+            "miniz-LICENSE.txt",
+            "silero-vad-LICENSE.txt"
+          ]
+        },
         {
           "from": "vendor/whisper/win-${arch}",
           "to": "whisper",

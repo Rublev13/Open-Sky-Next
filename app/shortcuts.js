@@ -74,7 +74,10 @@ function shortcut(text, platform) {
     return {
       action: text.startsWith("right") ? "right_click" : "double_click",
     };
-  if (/^(?:take a |copy a )?screenshot$/.test(text))
+  if (
+    /^(?:(?:take|copy) (?:a )?)?screen ?shot$/.test(text) ||
+    text === "take ss"
+  )
     return { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 };
 }
 module.exports = { shortcut };

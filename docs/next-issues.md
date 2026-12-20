@@ -1,115 +1,150 @@
-# Open Sky Next reliability tracker
+# Open Sky Next 0.9.6 — проверка обращений OpenSky
 
-This snapshot covers 114 open [upstream issues](https://github.com/saadkamal/opensky/issues) collected for the 0.9.5 preview based on [OpenSky 0.9.4](https://github.com/saadkamal/opensky/commit/84115c51439e8a81d809c53bdbe83d024b00e413). Each issue appears once. Some are requests or announcements. The grouping is for triage and does not change upstream status.
+На 20 декабря 2026 года в отчёт включены открытые обращения из [репозитория OpenSky](https://github.com/saadkamal/opensky/issues?q=is%3Aissue%20is%3Aopen). Всего рассмотрено **121**. Каждое обращение приведено один раз. Основа форка — [OpenSky 0.9.4](https://github.com/saadkamal/opensky/commit/84115c51439e8a81d809c53bdbe83d024b00e413). Статус относится к проверке в форке. Сами обращения в исходном репозитории остаются у их авторов и сопровождающих.
 
-## Monitor selection and mixed DPI
+| Статус | Число | Что значит |
+| --- | ---: | --- |
+| Windows | 12 | Сценарий проверен в работающем клиенте или отдельном окне Windows. |
+| Автотест | 39 | Поведение проверено тестом. Сюда входят исправления и тесты из исходного проекта. |
+| Нужна ОС | 12 | Есть реализация или тестовая модель, остаётся проверка на другой ОС. |
+| Частично | 38 | Проверена часть сценария. В последнем столбце указано, что осталось. |
+| Открыто | 6 | Подтверждённого решения пока нет. |
+| Идея | 11 | Отдельное предложение без полной реализации. |
+| Обсуждение | 3 | Вопрос или объявление. |
 
-The preview lists physical resolution and scale, corrects the bar and overlay after DPI changes, releases stale capture, and keeps confirmations on the selected screen. Native 4K and Full HD capture tested. WGC denial, Moonlight and 115% remain unverified.
+## Что проверялось на Windows
 
-[#371](https://github.com/saadkamal/opensky/issues/371), [#492](https://github.com/saadkamal/opensky/issues/492), [#482](https://github.com/saadkamal/opensky/issues/482), [#467](https://github.com/saadkamal/opensky/issues/467), [#291](https://github.com/saadkamal/opensky/issues/291), [#248](https://github.com/saadkamal/opensky/issues/248)
+- Встроенная Qwen3-VL-2B, Gemma 3 12B через LM Studio, Qwen3-VL 2B и 2B Instruct через Ollama, а также ChatGPT через Codex получили изображение отдельной формы. Каждая модель указала кнопку. Проверка допускала одно нажатие через UI Automation внутри собственного окна, затем показывала модели обновлённую форму. Проверены оба монитора. Точность моделей может меняться от запуска к запуску.
+- Голосовой вход проверен синтезированной русской речью через аудиообработчик Electron и GigaAM v4. Базовые команды обрабатывает клиент. Для Калькулятора отдельно проверялся результат в нативном окне. Проверка не оценивала качество физического микрофона пользователя.
+- Захват показал 3840 × 2160 при масштабе 150% и 1920 × 1080 при 100% на мониторе слева со смещением по высоте. Для проверки моделей использованы тестовые изображения. Другие масштабы и отключение дисплея проверялись на тестовых данных.
+- Проверки Claude Code и Gemini CLI проводились без входа. Ограничения перечислены в [описании подключения](clients.md).
 
-## First pointer position
+## Проверка по каждому обращению
 
-Reproduced the animation overriding the first transform. Added a renderer check for the first frame and a separate opacity animation.
+| OpenSky | Сценарий | Статус | Проверка и ограничения |
+| --- | --- | --- | --- |
+| [#513](https://github.com/saadkamal/opensky/issues/513) | Задержка при продолжении локального запроса | Частично | Исправлены ложная пауза при удержании фокуса панелью и потеря исходного вопроса до первого действия. Пять запусков Qwen с тестовым кадром заняли от 6,1 до 6,7 с, в том числе после продолжения. В одном более раннем запуске истёк тайм-аут 90 с. Точная причина той задержки не установлена. [Проверка](../scripts/check-private.js) |
+| [#510](https://github.com/saadkamal/opensky/issues/510) | Нельзя скрыть длинный ответ мышью | Windows | После завершения текстового ответа в шапке доступна кнопка закрытия. Проверены прокрутка, один клик, повторное открытие и остановка во время работы. [Проверка](../scripts/smoke.js) |
+| [#508](https://github.com/saadkamal/opensky/issues/508) | CLI требует модель для локальной команды | Автотест | Настройка адреса из окружения больше не блокирует встроенные команды без модели. Проверены командная строка, стандартный ввод и отказ для запроса к модели. [Проверка](../test/headless-cli.test.js) |
+| [#506](https://github.com/saadkamal/opensky/issues/506) | Короткий экран обрезает настройки | Автотест | Высота области прокрутки теперь берётся из рабочей области дисплея панели. Electron проверил сжатие до 320 DIP и возврат без ручной правки стилей. [Проверка](../test/bar-preview.test.js) |
+| [#504](https://github.com/saadkamal/opensky/issues/504) | Пробелы в команде type | Автотест | Аргументы и stdin сохраняют окончание строки для буквального ввода. Проверены CRLF и раздельные аргументы. [Проверка](../test/headless-cli.test.js) |
+| [#502](https://github.com/saadkamal/opensky/issues/502) | Неверные названия модификаторов | Автотест | Подсказка при записи сочетания зависит от ОС. Проверены Windows, Linux и macOS в тестовых окружениях. [Проверка](../test/setup.test.js) |
+| [#501](https://github.com/saadkamal/opensky/issues/501) | Русский интерфейс | Windows | Добавлен словарь и автоматический выбор ru-RU. Проверены страницы Electron и панель. [Проверка](../test/i18n.test.js) |
+| [#498](https://github.com/saadkamal/opensky/issues/498) | Смена сервиса с сохранённым ключом | Windows | Проверены повторный выбор и сохранение в тестовом профиле Electron. У каждого сервиса свой ключ. [Проверка](../scripts/smoke.js) |
+| [#496](https://github.com/saadkamal/opensky/issues/496) | Польские команды | Частично | Проверены точные фразы для вкладки, YouTube, браузера и Калькулятора. Свободная польская речь требует отдельного прогона. [Проверка](../test/windows-handover.test.js) |
+| [#494](https://github.com/saadkamal/opensky/issues/494) | Интеграция Android и Vider | Идея | Отдельная мобильная интеграция. Текущий клиент работает на настольных ОС. |
+| [#493](https://github.com/saadkamal/opensky/issues/493) | Удалённый сервер Whisper | Идея | Пока поддерживается локальная обработка. Передача микрофона другому компьютеру требует отдельного выбора и проверки транспорта. [Проверка](../test/local-services.test.js) |
+| [#492](https://github.com/saadkamal/opensky/issues/492) | Windows отклоняет захват экрана | Частично | Ошибку доступа поясняем отдельно. На проверенной Windows обе записи открылись. Запрет WGC на исходной машине не воспроизведён. [Проверка](../scripts/check-displays.js) |
+| [#491](https://github.com/saadkamal/opensky/issues/491) | Смена цели в Gemini Live | Частично | Уточнены границы и условия передачи фокуса. Нужна живая сессия Gemini и тот же сайт. [Проверка](../test/control-guard.test.js) |
+| [#482](https://github.com/saadkamal/opensky/issues/482) | Подтверждения через Moonlight | Частично | Подсказка направляет к подтверждению на самом ПК. Приватный предпросмотр остаётся защищённым. Удалённый клиент не проверен. [Проверка](../test/bar-preview.test.js) |
+| [#481](https://github.com/saadkamal/opensky/issues/481) | AppImage и zsync | Идея | В этом выпуске распространяется Windows ZIP. Метаданные обновления AppImage требуют отдельной Linux-сборки. |
+| [#480](https://github.com/saadkamal/opensky/issues/480) | Firefox в списке приложений | Автотест | Распознаются Firefox и Mozilla Firefox. Проверены стандартные каталоги установки Windows. [Проверка](../test/windows-apps.test.js) |
+| [#476](https://github.com/saadkamal/opensky/issues/476) | Сочетания с F1–F24 | Автотест | Валидатор Windows принимает функциональные клавиши. Проверены диапазон и модификаторы. [Проверка](../test/windows-extended-keys.test.js) |
+| [#475](https://github.com/saadkamal/opensky/issues/475) | Задержки своего сервера и голос | Частично | Прокрутка по известной команде выполняется локально. Скорость неизвестного сервера и микрофона воспроизвести нельзя. [Проверка](../test/shortcuts.test.js) |
+| [#474](https://github.com/saadkamal/opensky/issues/474) | Управление через ChatGPT | Частично | Проверены поиск пары CLI и host, запрос инструмента и подтверждённое нажатие в Windows. Конкретный исходный сбой требует повторения. [Проверка](../test/codex-launch.test.js) |
+| [#473](https://github.com/saadkamal/opensky/issues/473) | Ложная передача управления на Windows 11 | Частично | Проверены удерживаемые клавиши и два дисплея. Проверен локальный запуск Qwen3-VL 2B Instruct с Ollama. Старый адрес localhost без ключа распознаётся и без повторной настройки. Для проверки корейского ввода нужна исходная конфигурация. [Проверка](../test/windows-handover.test.js) |
+| [#472](https://github.com/saadkamal/opensky/issues/472) | Доступность обучения с NVDA | Частично | Tab достигает инструкции и пропуска. Окно доступно через Alt+Tab. Сам экранный диктор не проверен. [Проверка](../scripts/smoke.js) |
+| [#470](https://github.com/saadkamal/opensky/issues/470) | Блокировка антивирусом | Открыто | Нужны воспроизведение на конкретной версии и проверка издателя. Исключения для антивируса не добавляются. |
+| [#469](https://github.com/saadkamal/opensky/issues/469) | Карантин Kaspersky | Открыто | Нет результата проверки новой сборки у поставщика. ZIP без подписи. |
+| [#467](https://github.com/saadkamal/opensky/issues/467) | Координаты при копировании кода | Частично | Неверные координаты допускают одну коррекцию до ввода. Масштаб 115% проверен расчётами. Точный сценарий PowerShell не запускался. [Проверка](../test/subscription.test.js) |
+| [#466](https://github.com/saadkamal/opensky/issues/466) | ChatGPT не открыл настройки Windows | Частично | На приложенном снимке не удаётся открыть системные настройки. Воспроизведён отказ для имени Windows Settings. Добавлены поддерживаемые варианты команды и названия в запросах модели. Смена темы в исходном окружении не проверялась. [Проверка](../test/windows-apps.test.js) |
+| [#465](https://github.com/saadkamal/opensky/issues/465) | Нет инструмента desktop | Windows | Клиент ищет CLI вместе с исполняемым файлом host. Проверены вызов инструмента через подписку и отдельная кнопка WinForms. [Проверка](../scripts/check-windows-target.js) |
+| [#462](https://github.com/saadkamal/opensky/issues/462) | Пауза при голосовом и текстовом вводе | Частично | Проверены оба варианта, передача фокуса и восстановление прослушивания. Условия исходного устройства могут отличаться. [Проверка](../test/windows-handover.test.js) |
+| [#458](https://github.com/saadkamal/opensky/issues/458) | Блокировка снимка из CLI | Частично | CLI сообщает об отказе и останавливается без обхода ограничений. Персональная политика Defender не воспроизведена. [Проверка](../test/headless-capture.test.js) |
+| [#453](https://github.com/saadkamal/opensky/issues/453) | Извлечён только codex.exe | Автотест | Проверка комплекта и выбора запуска учитывает code-mode host. Тестируется неполная установка. [Проверка](../test/codex-launch.test.js) |
+| [#452](https://github.com/saadkamal/opensky/issues/452) | Серия проблем с вводом и Chrome | Частично | Проверены отдельный Chrome, изменения окна, реальная кнопка и непрерывный голос. Сайты, расширения и скоростные серии кликов не проверялись. [Проверка](../test/windows-handover.test.js) |
+| [#451](https://github.com/saadkamal/opensky/issues/451) | Микрофон после входа ChatGPT | Windows | При локальном распознавании подключение откладывается до первого запроса к модели. Запуск и остановка проверены на синтезированной речи. [Проверка](../scripts/check-voice.js) |
+| [#449](https://github.com/saadkamal/opensky/issues/449) | Точность Windows UI Automation | Частично | Проверена прямая активация тестовой кнопки через UI Automation на двух мониторах. Отдельный процесс на Go из предложения не используется. [Проверка](../scripts/check-windows-target.js) |
+| [#448](https://github.com/saadkamal/opensky/issues/448) | Запуск host и невозможность сделать снимок | Частично | Проверены совместимый комплект, доступ к двум экранам и отдельные ошибки захвата. Нет проверки на том же установщике и билде ОС. [Проверка](../test/codex-launch.test.js) |
+| [#443](https://github.com/saadkamal/opensky/issues/443) | Пауза при отключённой мыши | Частично | Решение о вводе учитывает фокус и реальные события. Проверены синтетические сценарии и голос в Windows. Конфигурация Lenovo не проверена. [Проверка](../test/windows-handover.test.js) |
+| [#442](https://github.com/saadkamal/opensky/issues/442) | Фокус панели прекращает прослушивание | Windows | При старте голосовой сессии отделяем исходный фокус от нового ввода. Успешный запуск Калькулятора через аудиовход сборки Windows. [Проверка](../test/windows-handover.test.js) |
+| [#439](https://github.com/saadkamal/opensky/issues/439) | Свернуть Chrome через ChatGPT | Windows | Проверены запуск, сворачивание и разворачивание окна Chrome. Точные команды выполняет сам клиент, даже пока модель подключается. [Проверка](../test/window-command.test.js) |
+| [#423](https://github.com/saadkamal/opensky/issues/423) | Остановить загрузку весов | Автотест | Можно приостановить и продолжить с сохранённой части. Содержимое проходит итоговую проверку целостности. [Проверка](../test/next.test.js) |
+| [#422](https://github.com/saadkamal/opensky/issues/422) | Возврат к ключу OpenRouter из окружения | Автотест | Выбор повторно проверяет ключ выбранного сервиса и сохраняет действующий профиль при отказе. [Проверка](../test/connection-save.test.js) |
+| [#421](https://github.com/saadkamal/opensky/issues/421) | Пустой KeyboardEvent.code у стрелок | Автотест | Расширенные клавиши Windows получают корректные коды. Проверено на уровне событий драйвера. [Проверка](../test/windows-extended-keys.test.js) |
+| [#415](https://github.com/saadkamal/opensky/issues/415) | Залипание Ctrl и Shift в X11 | Нужна ОС | Добавлена очистка модификаторов. Подтверждение на X11 выполняется кнопкой. Нужен живой сеанс X11. [Проверка](../test/linux.test.js) |
+| [#414](https://github.com/saadkamal/opensky/issues/414) | После открытия настроек останавливаются обновления | Автотест | Закрытие предложения снимает ожидающий ответ. Проверены устаревшие события и повторный запрос. [Проверка](../test/bar-preview.test.js) |
+| [#413](https://github.com/saadkamal/opensky/issues/413) | Параллельные загрузки коннектора | Автотест | Тестирует повторный вход на шаг установки и одну загрузку для одних и тех же временных файлов. [Проверка](../test/setup.test.js) |
+| [#412](https://github.com/saadkamal/opensky/issues/412) | Старая проверка затирает новый выбор | Автотест | Тест с обратным порядком завершения двух запросов подтверждает сохранение последней модели. [Проверка](../test/connection-save.test.js) |
+| [#411](https://github.com/saadkamal/opensky/issues/411) | Ответ Codex теряется в одном блоке вывода | Автотест | Проверены последовательная обработка ответа и события завершения либо вызова инструмента в том же блоке stdout. [Проверка](../test/codex-protocol.test.js) |
+| [#401](https://github.com/saadkamal/opensky/issues/401) | Подключение Anthropic из поля адреса | Автотест | Адрес API Anthropic открывает список моделей и проверку имени через встроенное подключение. Ошибки адреса оставляют ручной ввод. Проверены ответы тестового API без входа. [Проверка](../test/connections.test.js) |
+| [#395](https://github.com/saadkamal/opensky/issues/395) | Host недоступен на Mac | Нужна ОС | Приоритет полных установок и проверка соседнего host. Нужен запуск на macOS с Codex. [Проверка](../test/codex-launch.test.js) |
+| [#393](https://github.com/saadkamal/opensky/issues/393) | Пауза при любой команде Codex | Частично | Проверены ввод с клавиатуры и голосовой вызов без перемещения мыши на Windows. Причина конкретного отчёта не подтверждена. [Проверка](../test/windows-handover.test.js) |
+| [#390](https://github.com/saadkamal/opensky/issues/390) | Указатель летит из угла экрана | Автотест | Для начального положения и прозрачности используются разные свойства. Есть проверка первого кадра. [Проверка](../scripts/smoke.js) |
+| [#389](https://github.com/saadkamal/opensky/issues/389) | Неполное отпускание модификаторов | Автотест | Сбой одного отпускания не мешает остальным. Есть проверка драйвера с искусственной ошибкой. [Проверка](../test/mac-typing.test.js) |
+| [#387](https://github.com/saadkamal/opensky/issues/387) | Подключение OpenCode Go | Идея | Специализированный коннектор с отдельной авторизацией пока отсутствует. |
+| [#385](https://github.com/saadkamal/opensky/issues/385) | Выключаются разрешения GNOME после проверки | Нужна ОС | Проверка портала сохраняет своё состояние в мастере. Нужен реальный GNOME с разрешениями. [Проверка](../test/setup.test.js) |
+| [#384](https://github.com/saadkamal/opensky/issues/384) | DeepSeek возвращает недопустимое число действий | Автотест | Одна коррекция первой некорректной группы до ввода. Проверены пустая группа, превышение лимита и повторная ошибка. [Проверка](../test/deepseek.test.js) |
+| [#378](https://github.com/saadkamal/opensky/issues/378) | Японский интерфейс | Идея | Японские команды и распознавание в Whisper доступны. Отдельный перевод интерфейса ещё нужен. [Проверка](../test/languages.test.js) |
+| [#374](https://github.com/saadkamal/opensky/issues/374) | Удерживаемый VK_HANGUL | Автотест | Ранее удерживаемая клавиша игнорируется до отпускания или нового нажатия. Корейская раскладка проверена через модель клавиатуры. [Проверка](../test/input-guard.test.js) |
+| [#371](https://github.com/saadkamal/opensky/issues/371) | Второй монитор | Windows | Проверены оба реальных потока, переключение по команде, отрицательное начало координат, положение подсказок и кнопки. [Проверка](../scripts/check-displays.js) |
+| [#370](https://github.com/saadkamal/opensky/issues/370) | Закрытие экрана нарушает запуск микрофона | Автотест | Для видео и аудио используются раздельные счётчики поколений. Проверены запуск и отключение. [Проверка](../test/bar-preview.test.js) |
+| [#369](https://github.com/saadkamal/opensky/issues/369) | Запуск программ после ручного перехвата | Автотест | Команда от модели проходит проверку перед запуском. Исключение ограничено одним прямым запросом пользователя. [Проверка](../test/windows-handover.test.js) |
+| [#368](https://github.com/saadkamal/opensky/issues/368) | Поиск указателя игнорирует перехват | Автотест | Фиксируется ввод до обращения к модели. Проверено прерывание поиска без отправки следующего кадра. [Проверка](../test/windows-handover.test.js) |
+| [#367](https://github.com/saadkamal/opensky/issues/367) | Проверка голоса продолжает слушать после закрытия | Автотест | Проверены отмена позднего старта и остановка локального распознавания при закрытии окна. [Проверка](../test/setup-voice.test.js) |
+| [#366](https://github.com/saadkamal/opensky/issues/366) | Многошаговая работа OpenAI Responses | Автотест | Для запросов без хранения сохраняется необходимый зашифрованный контекст ответа. Проверен формат последовательных запросов. [Проверка](../test/openai.test.js) |
+| [#363](https://github.com/saadkamal/opensky/issues/363) | Изменение кнопки при наведении в Hyprland | Нужна ОС | Предусмотрена проверка изображения до наведения. Нужен сеанс Hyprland с исходным приложением. [Проверка](../test/control-guard.test.js) |
+| [#361](https://github.com/saadkamal/opensky/issues/361) | Повторный запрос доступа в GNOME 51 | Нужна ОС | Проверка полноты прав и параметров потока учитывает неполный токен. Нужен GNOME 51 с PipeWire. [Проверка](../test/gnome.test.js) |
+| [#360](https://github.com/saadkamal/opensky/issues/360) | Голос даёт инструкцию вместо действия | Частично | Локально выполняются открытие, снимок, управление окнами, выбор кнопки и арифметика. Сложные запросы зависят от модели. [Проверка](../scripts/check-voice.js) |
+| [#354](https://github.com/saadkamal/opensky/issues/354) | Слишком раннее завершение речи | Частично | Добавлено ожидание длинных пауз. Проверены разрывы искусственной речи. Реальный микрофон и шумное помещение требуют проверки. [Проверка](../test/early-transcription.test.js) |
+| [#353](https://github.com/saadkamal/opensky/issues/353) | Не найден коннектор на Apple Silicon | Нужна ОС | Учитывается комплект CLI и host рядом с программой. Нужен тест на M-серии. [Проверка](../test/codex-launch.test.js) |
+| [#352](https://github.com/saadkamal/opensky/issues/352) | Клики смещены в GNOME Wayland | Нужна ОС | Координаты привязаны к проверенному потоку монитора. Тесты Python охватывают границы, масштаб и смещение. Нужен сеанс Wayland. [Проверка](../test/gnome-pointer.py) |
+| [#348](https://github.com/saadkamal/opensky/issues/348) | Предложение загрузки в переносной копии | Автотест | Проверяется возможность самостоятельной установки. Текущий ZIP требует ручного обновления. [Проверка](../test/updates.test.js) |
+| [#341](https://github.com/saadkamal/opensky/issues/341) | Ложная пауза при клике на Mac | Нужна ОС | Есть тесты ожидания и возврата указателя. Потребуется повторение на трёх физических дисплеях macOS. [Проверка](../test/pointer.test.js) |
+| [#339](https://github.com/saadkamal/opensky/issues/339) | Повторные ID расходуют лимит проверки | Автотест | Список очищается до четырёх проб изображения. Проверено на дублирующихся моделях. [Проверка](../test/next.test.js) |
+| [#338](https://github.com/saadkamal/opensky/issues/338) | Повторное открытие во время проверки весов | Автотест | Мастер снова получает состояние загрузки и проверки. Покрыто тестом окна. [Проверка](../test/setup-window.test.js) |
+| [#337](https://github.com/saadkamal/opensky/issues/337) | Повреждённая запись в каталоге ChatGPT | Автотест | Используются корректные элементы с поддержкой изображений. Проверен каталог с несколькими неверными записями. [Проверка](../test/subscription.test.js) |
+| [#336](https://github.com/saadkamal/opensky/issues/336) | Сохранение подключения после HTTP 403 | Автотест | Отказ провайдера сохраняет прежний профиль. Проверено на ответе с ошибкой доступа. [Проверка](../test/connections.test.js) |
+| [#335](https://github.com/saadkamal/opensky/issues/335) | После возврата отключено сочетание клавиш | Автотест | Тестирует восстановление глобального сочетания при выходе из записи. [Проверка](../test/setup.test.js) |
+| [#330](https://github.com/saadkamal/opensky/issues/330) | Регион ЕС для OpenRouter | Частично | Добавлена явная настройка региона для поддерживаемых запросов. Проверены адреса. Реальный корпоративный аккаунт и доступность модели не проверялись. [Проверка](../test/openrouter-region.test.js) |
+| [#328](https://github.com/saadkamal/opensky/issues/328) | Не стартует управление через ChatGPT на macOS | Нужна ОС | Поиск коннектора и проверка комплекта покрыты тестами. Нужен запуск подписанной сборки для Mac. [Проверка](../test/codex-launch.test.js) |
+| [#323](https://github.com/saadkamal/opensky/issues/323) | Системный HTTP-прокси Windows | Windows | Проверены статический адрес Windows и запрос по подписке через Codex. PAC и автоматическое обнаружение не добавлены. [Проверка](../test/codex-launch.test.js) |
+| [#321](https://github.com/saadkamal/opensky/issues/321) | Обращение к уничтоженному окну меню | Автотест | Отложенные события проверяют актуальность и существование окна. Проверены открытие и закрытие. [Проверка](../test/presence.test.js) |
+| [#317](https://github.com/saadkamal/opensky/issues/317) | Панель не перемещается на GNOME | Нужна ОС | Изменён тип окна в сеансе GNOME. Для подтверждения перетаскивания нужен настоящий композитор. [Проверка](../test/gnome.test.js) |
+| [#313](https://github.com/saadkamal/opensky/issues/313) | Сообщение Desktop Not Connected | Частично | Проверены переподключение без повтора действия и работа установленного CLI. Конкретный источник сообщения неизвестен. [Проверка](../test/subscription.test.js) |
+| [#312](https://github.com/saadkamal/opensky/issues/312) | Пауза при смене цели Gemini | Частично | Исправлены отдельные ошибки фокуса и привязки к экрану. Облачный Gemini Live не проверен. [Проверка](../test/control-guard.test.js) |
+| [#306](https://github.com/saadkamal/opensky/issues/306) | Предоставление управления агенту | Частично | Локальный MCP предусматривает выбор кадра и отдельное подтверждение действий. Проверен транспорт и отказ без согласия. [Проверка](../test/mcp.test.js) |
+| [#304](https://github.com/saadkamal/opensky/issues/304) | При возобновлении требуется полный объём диска | Автотест | Свободное место проверяется по оставшейся части. Контрольные суммы обязательны при возобновлении. [Проверка](../test/next.test.js) |
+| [#297](https://github.com/saadkamal/opensky/issues/297) | Объявление автора | Обсуждение | Обращение к участникам проекта. |
+| [#291](https://github.com/saadkamal/opensky/issues/291) | Ввод URL и наведение при масштабе 150% | Частично | Проверены преобразования координат и фокус с разным масштабом. Windows 10 с вертикальным дисплеем и DeepSeek не проверена. [Проверка](../test/windows-handover.test.js) |
+| [#288](https://github.com/saadkamal/opensky/issues/288) | Сохранённое имя контроля не подходит для повтора | Автотест | Имена валидируются при сохранении и подстановке данных для воспроизведения. [Проверка](../test/workflows.test.js) |
+| [#286](https://github.com/saadkamal/opensky/issues/286) | CLI теряет событие ошибки в JSON | Автотест | Для неизвестного провайдера возвращаются одно событие JSON и код завершения 2. [Проверка](../test/headless-cli.test.js) |
+| [#263](https://github.com/saadkamal/opensky/issues/263) | Отключение рассуждений модели | Частично | Опция для совместимых серверов передаёт параметр шаблона. Нужна поддержка сервером. [Проверка](../test/custom-gateway.test.js) |
+| [#249](https://github.com/saadkamal/opensky/issues/249) | Нет активного окна при отправке | Автотест | Передача фокуса допускает временное пустое окно. Отдельный запуск программы не привязан к нему. [Проверка](../test/windows-handover.test.js) |
+| [#248](https://github.com/saadkamal/opensky/issues/248) | Локальная модель не видит экран | Частично | Проверены размер 4K-кадра, передача цветной сцены и реальная кнопка. Чтение мелкого текста зависит от модели и уменьшения изображения. [Проверка](../scripts/check-voice.js) |
+| [#232](https://github.com/saadkamal/opensky/issues/232) | Симулятор робота | Идея | Отдельная задача по робототехнике за пределами настольного клиента. |
+| [#229](https://github.com/saadkamal/opensky/issues/229) | Просмотр сохранённого сценария | Автотест | Команда inspect workflow перечисляет шаги и требуемые поля без действий. Проверен сценарий с подстановками. [Проверка](../test/workflows.test.js) |
+| [#228](https://github.com/saadkamal/opensky/issues/228) | Повторный тест микрофона | Windows | Запускается из настроек. Синтетическая фраза была распознана без выполнения и без снимков. [Проверка](../scripts/check-voice.js) |
+| [#227](https://github.com/saadkamal/opensky/issues/227) | Фильтр пронумерованных элементов | Автотест | Точное имя проверяется до применения лимита в 48 номеров с учётом перекрытий. [Проверка](../test/numbers.test.js) |
+| [#223](https://github.com/saadkamal/opensky/issues/223) | AppImage не стартует в Ubuntu | Открыто | Нужны версия дистрибутива и запуск собранного AppImage с журналом. Подтверждённой причины нет. |
+| [#222](https://github.com/saadkamal/opensky/issues/222) | Продолжение после разрешения и настройка Whisper | Частично | Проверены подтверждение и отпускание клавиш. Уточнена настройка голоса. Нужна проверка на конфигурации с Qwen2.5-VL. [Проверка](../test/keyboard-approval.test.js) |
+| [#220](https://github.com/saadkamal/opensky/issues/220) | Дрейф курсора при ожидании на Mac | Нужна ОС | Отдельный указатель допускает перемещение мыши во время ожидания. Есть тесты. Требуется проверка на Mac. [Проверка](../test/input-guard.test.js) |
+| [#212](https://github.com/saadkamal/opensky/issues/212) | Указатель отклоняется от цели | Частично | Сверяются точные экранные координаты. Проверены две реальные кнопки UI Automation. Клик мышью на исходном сайте не воспроизведён. [Проверка](../test/pointer.test.js) |
+| [#195](https://github.com/saadkamal/opensky/issues/195) | Смена цели в поиске Windows | Частично | Прямой запуск известных приложений работает без системного поиска. Динамические результаты поиска могут по-прежнему меняться. [Проверка](../test/windows-apps.test.js) |
+| [#194](https://github.com/saadkamal/opensky/issues/194) | Сбой при обращении к собственному окну через AX | Нужна ОС | При нативном поиске исключаются области собственных окон. Проверка с настоящим Accessibility API macOS остаётся. [Проверка](../test/mac-controls.test.js) |
+| [#186](https://github.com/saadkamal/opensky/issues/186) | Более быстрая передача экранных кадров | Идея | Для точных команд не нужен видеопоток. Отдельная предложенная технология трансляции не реализована. |
+| [#183](https://github.com/saadkamal/opensky/issues/183) | KDE Plasma Wayland | Идея | Для интеграции с порталом KDE нужна проверка отдельного графического сеанса и разрешений. |
+| [#182](https://github.com/saadkamal/opensky/issues/182) | Управление через MCP | Частично | Готов локальный сервер stdio. Проверены запуск из комплекта, список инструментов и запрет действия без согласованного снимка. [Проверка](../test/mcp.test.js) |
+| [#175](https://github.com/saadkamal/opensky/issues/175) | Перехват после клавиатурного подтверждения | Частично | Проверено отпускание модификаторов и действие после разрешения. Исходный Gemini Live не подключался. [Проверка](../test/keyboard-approval.test.js) |
+| [#169](https://github.com/saadkamal/opensky/issues/169) | Подписка Claude Pro или Max | Частично | Используется официальный Claude Code через MCP. Проверка без входа охватывает конфигурацию и транспорт. Живой запрос не выполнен. [Проверка](../test/clients-config.test.js) |
+| [#168](https://github.com/saadkamal/opensky/issues/168) | Звук ответов Gemini Live | Частично | Добавлена опция воспроизведения с остановкой при прерывании. Проверены декодирование и очередь PCM. Требуется сеанс с ключом. [Проверка](../test/gemini.test.js) |
+| [#162](https://github.com/saadkamal/opensky/issues/162) | Не удаётся найти установленное приложение | Частично | Добавлены фиксированные пути и идентификаторы пакетов. Нестандартные установки могут потребовать отдельного правила. [Проверка](../test/windows-apps.test.js) |
+| [#161](https://github.com/saadkamal/opensky/issues/161) | Ollama остаётся в режиме прослушивания | Windows | Две локальные Qwen прошли распознавание, обработку изображения, следующую команду и остановку через Electron с GigaAM. [Проверка](../scripts/check-voice.js) |
+| [#157](https://github.com/saadkamal/opensky/issues/157) | Запуск при включённом Smart App Control | Открыто | Для проверки требуется сборка с доверенной подписью издателя. Защита Windows не изменяется. |
+| [#154](https://github.com/saadkamal/opensky/issues/154) | Задержка ChatGPT | Частично | Простые действия обходятся без запроса к модели. Задержка внешнего сервиса зависит от сети и выбранной модели. [Проверка](../test/subscription.test.js) |
+| [#153](https://github.com/saadkamal/opensky/issues/153) | Umbriel и Noctalia | Идея | Отдельный вариант интеграции Linux пока не реализован. |
+| [#149](https://github.com/saadkamal/opensky/issues/149) | Пропуск вручную выполненного шага | Идея | Автоматическое признание шага завершённым после ручного вмешательства пока не поддерживается. Доступен просмотр сценария. [Проверка](../test/workflows.test.js) |
+| [#144](https://github.com/saadkamal/opensky/issues/144) | План развития | Обсуждение | Обсуждение приоритетов исходного проекта. |
+| [#141](https://github.com/saadkamal/opensky/issues/141) | Сложная установка ПО через Realtime | Открыто | Установка стороннего ПО и действия с повышением привилегий не воспроизводились. Данных для точной диагностики недостаточно. |
+| [#134](https://github.com/saadkamal/opensky/issues/134) | Повторное использование неудачного видеопотока | Автотест | Отклонённый запрос захвата очищается. Следующий вызов заново запрашивает поток. [Проверка](../scripts/smoke.js) |
+| [#110](https://github.com/saadkamal/opensky/issues/110) | Неподписанные компоненты и Smart App Control | Открыто | Переносная сборка остаётся без подписи. Нужны доверенная подпись и проверка политик Windows. |
+| [#103](https://github.com/saadkamal/opensky/issues/103) | WhatsApp, Edge и Office | Автотест | Добавлены фиксированные пути Windows и проверка регистрации пакета. Запуск приложений в нестандартных каталогах не проверялся. [Проверка](../test/windows-apps.test.js) |
+| [#90](https://github.com/saadkamal/opensky/issues/90) | Подключение Gemini Live | Частично | Проверены системный прокси, локальный CONNECT и различение типов ошибок. Нужен реальный сеанс Google AI Studio. [Проверка](../test/live-proxy.test.js) |
+| [#79](https://github.com/saadkamal/opensky/issues/79) | Ложное вмешательство и неизвестная программа | Частично | Проверены передача фокуса и новые имена приложений. Неизвестные исполняемые файлы остаются запрещены. [Проверка](../test/windows-handover.test.js) |
+| [#45](https://github.com/saadkamal/opensky/issues/45) | Платформа робототехники с ядром Rust | Идея | Исследовательское предложение, отдельное от управления компьютером. |
+| [#39](https://github.com/saadkamal/opensky/issues/39) | Сообщество проекта | Обсуждение | Вопрос о канале обсуждения. |
+| [#28](https://github.com/saadkamal/opensky/issues/28) | Chrome отсутствует в PATH | Windows | Программа найдена в стандартном каталоге Windows. Проверены запуск с временным профилем, сворачивание и разворачивание. [Проверка](../test/windows-apps.test.js) |
 
-[#390](https://github.com/saadkamal/opensky/issues/390)
+## Обсуждения
 
-## Keyboard access during practice
-
-Made the Windows practice panel reachable with Alt+Tab and its instructions tabbable. Renderer test covers the focus target and Skip. A real NVDA session is pending.
-
-[#472](https://github.com/saadkamal/opensky/issues/472)
-
-## Local model installation
-
-Added Pause, Resume after restart, and a remaining-space check. Kept the existing verification and retry path. A partial file still has to pass its checksum.
-
-[#423](https://github.com/saadkamal/opensky/issues/423), [#304](https://github.com/saadkamal/opensky/issues/304), [#338](https://github.com/saadkamal/opensky/issues/338)
-
-## Provider setup
-
-Recheck saved and environment keys when switching. Allow model entry after an unreachable endpoint. Deduplicate IDs before image probes. Request encrypted reasoning for stateless OpenAI conversations. Some servers require a separate native adapter.
-
-[#498](https://github.com/saadkamal/opensky/issues/498), [#422](https://github.com/saadkamal/opensky/issues/422), [#401](https://github.com/saadkamal/opensky/issues/401), [#339](https://github.com/saadkamal/opensky/issues/339), [#366](https://github.com/saadkamal/opensky/issues/366)
-
-## Windows applications and input
-
-Fixed locations for Chrome and Firefox, arrow scan codes, F1 through F24 on Windows and more exact Polish and Russian commands. Arbitrary apps, addresses and arbitrary Polish speech remain model dependent.
-
-[#28](https://github.com/saadkamal/opensky/issues/28), [#480](https://github.com/saadkamal/opensky/issues/480), [#421](https://github.com/saadkamal/opensky/issues/421), [#476](https://github.com/saadkamal/opensky/issues/476), [#496](https://github.com/saadkamal/opensky/issues/496), [#103](https://github.com/saadkamal/opensky/issues/103), [#162](https://github.com/saadkamal/opensky/issues/162)
-
-## False pauses and takeover
-
-Added visible bounds for maximized apps on Windows so hidden resize borders do not imply another display. Base code has safeguards for IME keys, foreground handoff and focus. No claim that every pause is fixed. Keep testing with different IMEs and accessibility providers.
-
-[#491](https://github.com/saadkamal/opensky/issues/491), [#473](https://github.com/saadkamal/opensky/issues/473), [#462](https://github.com/saadkamal/opensky/issues/462), [#443](https://github.com/saadkamal/opensky/issues/443), [#442](https://github.com/saadkamal/opensky/issues/442), [#393](https://github.com/saadkamal/opensky/issues/393), [#374](https://github.com/saadkamal/opensky/issues/374), [#341](https://github.com/saadkamal/opensky/issues/341), [#312](https://github.com/saadkamal/opensky/issues/312), [#249](https://github.com/saadkamal/opensky/issues/249), [#220](https://github.com/saadkamal/opensky/issues/220), [#212](https://github.com/saadkamal/opensky/issues/212), [#195](https://github.com/saadkamal/opensky/issues/195), [#79](https://github.com/saadkamal/opensky/issues/79)
-
-## Cloud subscriptions and external agents
-
-Added a local MCP server for interactive clients and an Anthropic API provider. ChatGPT uses Codex. OpenCode and Android integrations are outside this preview.
-
-[#169](https://github.com/saadkamal/opensky/issues/169), [#182](https://github.com/saadkamal/opensky/issues/182), [#306](https://github.com/saadkamal/opensky/issues/306), [#387](https://github.com/saadkamal/opensky/issues/387), [#494](https://github.com/saadkamal/opensky/issues/494)
-
-## Guard and lifecycle regression coverage
-
-The fork inherits fixes or checks in these areas from the base. Recheck each report on its original platform before declaring it resolved.
-
-[#134](https://github.com/saadkamal/opensky/issues/134), [#286](https://github.com/saadkamal/opensky/issues/286), [#288](https://github.com/saadkamal/opensky/issues/288), [#321](https://github.com/saadkamal/opensky/issues/321), [#335](https://github.com/saadkamal/opensky/issues/335), [#336](https://github.com/saadkamal/opensky/issues/336), [#337](https://github.com/saadkamal/opensky/issues/337), [#348](https://github.com/saadkamal/opensky/issues/348), [#367](https://github.com/saadkamal/opensky/issues/367), [#368](https://github.com/saadkamal/opensky/issues/368), [#369](https://github.com/saadkamal/opensky/issues/369), [#370](https://github.com/saadkamal/opensky/issues/370), [#389](https://github.com/saadkamal/opensky/issues/389), [#411](https://github.com/saadkamal/opensky/issues/411), [#412](https://github.com/saadkamal/opensky/issues/412), [#413](https://github.com/saadkamal/opensky/issues/413), [#414](https://github.com/saadkamal/opensky/issues/414)
-
-## ChatGPT desktop helper
-
-Verified sign-in, model list and an image answer through an installed Codex. Base code checks for the CLI and its companion host. Proxy, Mac and missing-host cases still need live testing.
-
-[#465](https://github.com/saadkamal/opensky/issues/465), [#453](https://github.com/saadkamal/opensky/issues/453), [#448](https://github.com/saadkamal/opensky/issues/448), [#439](https://github.com/saadkamal/opensky/issues/439), [#395](https://github.com/saadkamal/opensky/issues/395), [#353](https://github.com/saadkamal/opensky/issues/353), [#328](https://github.com/saadkamal/opensky/issues/328), [#323](https://github.com/saadkamal/opensky/issues/323), [#313](https://github.com/saadkamal/opensky/issues/313)
-
-## Windows distribution and endpoint protection
-
-Open. This preview is unsigned. Keep system protection enabled. Investigate using reproducible packages, a signing identity and vendor submissions.
-
-[#470](https://github.com/saadkamal/opensky/issues/470), [#469](https://github.com/saadkamal/opensky/issues/469), [#458](https://github.com/saadkamal/opensky/issues/458), [#157](https://github.com/saadkamal/opensky/issues/157), [#110](https://github.com/saadkamal/opensky/issues/110)
-
-## Voice and listening
-
-Both Windows speech binaries tested with recorded sample audio. Physical microphones, individual languages, device switching and remote speech hosting still need testing.
-
-[#493](https://github.com/saadkamal/opensky/issues/493), [#451](https://github.com/saadkamal/opensky/issues/451), [#354](https://github.com/saadkamal/opensky/issues/354), [#222](https://github.com/saadkamal/opensky/issues/222), [#168](https://github.com/saadkamal/opensky/issues/168), [#161](https://github.com/saadkamal/opensky/issues/161)
-
-## Linux sessions and packages
-
-Open platform validation. Includes X11, GNOME, Hyprland, KDE and AppImage distribution. The MCP preview excludes compositor-controlled sessions.
-
-[#481](https://github.com/saadkamal/opensky/issues/481), [#415](https://github.com/saadkamal/opensky/issues/415), [#385](https://github.com/saadkamal/opensky/issues/385), [#363](https://github.com/saadkamal/opensky/issues/363), [#361](https://github.com/saadkamal/opensky/issues/361), [#352](https://github.com/saadkamal/opensky/issues/352), [#317](https://github.com/saadkamal/opensky/issues/317), [#223](https://github.com/saadkamal/opensky/issues/223), [#183](https://github.com/saadkamal/opensky/issues/183), [#153](https://github.com/saadkamal/opensky/issues/153)
-
-## Other macOS reports
-
-Retest native accessibility hit testing and application lifecycle on macOS hardware.
-
-[#194](https://github.com/saadkamal/opensky/issues/194)
-
-## General reliability, model quality and speed
-
-More evidence needed. Reproduce with the reported providers, approximate input sizes, language and OS versions. A model passing vision tests does not establish computer-use capability.
-
-[#475](https://github.com/saadkamal/opensky/issues/475), [#474](https://github.com/saadkamal/opensky/issues/474), [#466](https://github.com/saadkamal/opensky/issues/466), [#452](https://github.com/saadkamal/opensky/issues/452), [#449](https://github.com/saadkamal/opensky/issues/449), [#384](https://github.com/saadkamal/opensky/issues/384), [#360](https://github.com/saadkamal/opensky/issues/360), [#175](https://github.com/saadkamal/opensky/issues/175), [#154](https://github.com/saadkamal/opensky/issues/154), [#141](https://github.com/saadkamal/opensky/issues/141), [#90](https://github.com/saadkamal/opensky/issues/90)
-
-## Feature proposals
-
-Backlog. Includes UI translation, routing, workflow inspection, voice checks and research proposals.
-
-[#378](https://github.com/saadkamal/opensky/issues/378), [#330](https://github.com/saadkamal/opensky/issues/330), [#263](https://github.com/saadkamal/opensky/issues/263), [#232](https://github.com/saadkamal/opensky/issues/232), [#229](https://github.com/saadkamal/opensky/issues/229), [#228](https://github.com/saadkamal/opensky/issues/228), [#227](https://github.com/saadkamal/opensky/issues/227), [#186](https://github.com/saadkamal/opensky/issues/186), [#149](https://github.com/saadkamal/opensky/issues/149), [#45](https://github.com/saadkamal/opensky/issues/45)
-
-## Community and direction
-
-Upstream announcements or community questions. No application bug identified.
-
-[#297](https://github.com/saadkamal/opensky/issues/297), [#144](https://github.com/saadkamal/opensky/issues/144), [#39](https://github.com/saadkamal/opensky/issues/39)
-
-## Discussion threads
-
-Additional feedback reviewed for connection checks, false pauses, desktop control, microphone behaviour, and application launching appears in [#392](https://github.com/saadkamal/opensky/discussions/392), [#456](https://github.com/saadkamal/opensky/discussions/456), [#461](https://github.com/saadkamal/opensky/discussions/461), [#365](https://github.com/saadkamal/opensky/discussions/365), [#192](https://github.com/saadkamal/opensky/discussions/192). Other discussions in the snapshot include [#447](https://github.com/saadkamal/opensky/discussions/447), [#463](https://github.com/saadkamal/opensky/discussions/463), [#176](https://github.com/saadkamal/opensky/discussions/176), [#296](https://github.com/saadkamal/opensky/discussions/296), [#185](https://github.com/saadkamal/opensky/discussions/185), [#267](https://github.com/saadkamal/opensky/discussions/267), [#177](https://github.com/saadkamal/opensky/discussions/177), [#257](https://github.com/saadkamal/opensky/discussions/257), [#225](https://github.com/saadkamal/opensky/discussions/225), [#213](https://github.com/saadkamal/opensky/discussions/213), [#214](https://github.com/saadkamal/opensky/discussions/214), [#191](https://github.com/saadkamal/opensky/discussions/191), [#184](https://github.com/saadkamal/opensky/discussions/184).
-
-## Test evidence
-
-The Windows preview has automated coverage for these areas in [connection and display regressions](../test/next.test.js), [capture identity](../test/share.test.js), [keyboard focus](../test/windows-controls.test.js), [MCP request handling](../test/mcp.test.js), [keyboard events](../test/windows-extended-keys.test.js), [OpenAI turns](../test/openai.test.js) and [the Electron application](../scripts/smoke.js).
-
-A Windows mixed-DPI test opened a 3840 × 2160 display at 150% and a 1920 × 1080 display at 100% to the left with a vertical offset. Both reported their native video sizes. Window bounds, overlay placement and coordinate conversion were checked without sending real clicks. Other arrangements, hot unplug and scale factors use synthetic fixtures. A live test with the reported application is still valuable even when a regression test passes.
+Дополнительно в предыдущем обзоре изучены темы [#392](https://github.com/saadkamal/opensky/discussions/392), [#456](https://github.com/saadkamal/opensky/discussions/456), [#461](https://github.com/saadkamal/opensky/discussions/461), [#365](https://github.com/saadkamal/opensky/discussions/365), [#192](https://github.com/saadkamal/opensky/discussions/192), [#447](https://github.com/saadkamal/opensky/discussions/447), [#463](https://github.com/saadkamal/opensky/discussions/463), [#176](https://github.com/saadkamal/opensky/discussions/176), [#296](https://github.com/saadkamal/opensky/discussions/296), [#185](https://github.com/saadkamal/opensky/discussions/185), [#267](https://github.com/saadkamal/opensky/discussions/267), [#177](https://github.com/saadkamal/opensky/discussions/177), [#257](https://github.com/saadkamal/opensky/discussions/257), [#225](https://github.com/saadkamal/opensky/discussions/225), [#213](https://github.com/saadkamal/opensky/discussions/213), [#214](https://github.com/saadkamal/opensky/discussions/214), [#191](https://github.com/saadkamal/opensky/discussions/191), [#184](https://github.com/saadkamal/opensky/discussions/184). Они не входят в число обращений выше.

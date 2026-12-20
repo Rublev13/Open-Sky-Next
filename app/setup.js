@@ -169,6 +169,7 @@ const scrollPhrase = () =>
     ? "Scroll down"
     : spokenLanguage()?.examples?.[0] || "Scroll down";
 const spoken = () => prefs.voice;
+let voicePhase;
 
 const screens = {
   welcome() {
@@ -253,6 +254,7 @@ const screens = {
     if (off) watchMicrophone();
   },
   voice() {
+    voicePhase = null;
     const roll = h(
       "div",
       null,
@@ -289,7 +291,7 @@ const screens = {
     const mine = token;
     sky.invoke("setup", "listen").catch((error) => voiceTrouble(error, mine));
     setTimeout(() => {
-      if (mine === token && !$("next"))
+      if (mine === token && !$("next") && !voicePhase)
         $("sub").textContent = tr(
           "Nothing yet. Check that the right microphone is selected, or skip this.",
         );
@@ -817,13 +819,15 @@ const screens = {
               value: m.id,
               title: m.id,
               detail: tr(
-                m.sees
-                  ? "Can see your screen. Passed a quick test."
-                  : m.sees === false
-                    ? "Can’t see pictures, so it can’t help on screen."
-                    : m.named
-                      ? "It answers, but may not see pictures."
-                      : "Not tested yet.",
+                m.installed
+                  ? "Installed vision model. Loads on first use."
+                  : m.sees
+                    ? "Can see your screen. Passed a quick test."
+                    : m.sees === false
+                      ? "Can’t see pictures, so it can’t help on screen."
+                      : m.named
+                        ? "It answers, but may not see pictures."
+                        : "Not tested yet.",
               ),
               badge: !i && m.sees && !m.named && tr("Suggested"),
               disabled: m.sees === false,
@@ -1191,9 +1195,23 @@ function voiceTrouble(error, mine) {
     "Voice couldn’t start. You can skip this and type, then try again later.",
   );
 }
-function heard({ text, scroll, failed, reason }) {
+function heard({ text, scroll, failed, reason, phase }) {
   if (step !== "voice") return;
+  if (single && phase && !$("next")) {
+    voicePhase = phase;
+    const message =
+      phase === "speech"
+        ? tr("Speech detected. Recognizing locally…")
+        : tr("Microphone connected. Say the phrase above.");
+    $("sub").textContent = message;
+    announce(message);
+    return;
+  }
   if (failed) return voiceTrouble(Error(reason || ""), token);
+  if (single && !text && voicePhase === "speech" && !$("next")) {
+    $("sub").textContent = tr("Didn’t catch that. Try again?");
+    return;
+  }
   if (!text) return;
   if (!scroll) {
     if (!$("next"))
