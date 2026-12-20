@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   landmarks,
   visualHint,
+  clickRegions,
   clickObservation,
 } = require("../app/controls/landmarks");
 function fixture(width = 800, height = 480) {
@@ -55,6 +56,43 @@ test("no landmarks from grayscale, transparent overlays, fine lines, a solid bac
   for (let i = 0; i < 17; i++) f.rect(5 + i * 45, 440, 20, 20, red);
   assert.deepEqual(f.read(), []);
   assert.deepEqual(landmarks({ width: 1e6, height: 1e6 }, Buffer.alloc(0)), []);
+});
+test("before and after colours use matching geometry without storing image data", () => {
+  const shot = "data:image/jpeg;base64,AA==";
+  const point = { x: 500, y: 500 };
+  const make = (width, color, size = 800) => {
+    const f = fixture(size, 480);
+    f.rect((size - width) / 2, 200, width, 80, color);
+    return () => f;
+  };
+  const before = clickRegions(shot, make(120, blue));
+  assert.deepEqual(before, {
+    width: 800,
+    height: 480,
+    boxes: [["blue", 500, 500, [170, 100, 230, 140]]],
+  });
+  const result = clickObservation(shot, point, make(120, red), before);
+  assert.match(result, /blue before.*red after/);
+  assert.doesNotMatch(result, /Done|success|data:image/i);
+  for (const decode of [make(64, red), make(120, red, 820), make(120, blue)])
+    assert.doesNotMatch(
+      clickObservation(shot, point, decode, before),
+      /before/,
+    );
+  const two = { ...before, boxes: [...before.boxes, ...before.boxes] };
+  assert.doesNotMatch(
+    clickObservation(shot, point, make(120, red), two),
+    /before/,
+  );
+  assert.equal(clickRegions("https://example.invalid", assert.fail), undefined);
+  assert.equal(
+    clickRegions(shot, () => fixture()),
+    undefined,
+  );
+  assert.equal(
+    clickRegions(shot, () => fixture(4100, 40)),
+    undefined,
+  );
 });
 test("post-click colour is measured only for a matching target in the supplied image", () => {
   const data = "data:image/jpeg;base64,AA==";

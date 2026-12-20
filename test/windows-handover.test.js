@@ -354,6 +354,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         audio: (bytes) => ipcMain.emit("audio", {}, bytes),
         barFocused: () => barFocused(),
         barTyped: (input) => barTyped(input),
+        barMouse: (type) => barMouse(null, { type }),
         set busy(value) { busy = value; },
         get voice() { return voice; },
         get resumeId(){return typedVoice?.id;},
@@ -405,6 +406,98 @@ async function say(desk, transcript, quiet = 13) {
   for (let i = 0; i < quiet; i++) desk.api.audio(Buffer.alloc(640));
   await tick();
   await tick();
+}
+
+// Windows can activate the bar between speech onset and the local
+// transcript when a different window closes. No person clicked the bar.
+async function focusDuringSpeech(desk, transcript, input = "") {
+  const recognition = Promise.withResolvers();
+  desk.transcript = recognition.promise;
+  for (let i = 0; i < 10; i++) desk.api.audio(Buffer.alloc(640, 12));
+  await desk.pass(60);
+  desk.barFocused = true;
+  desk.front = "bar";
+  desk.api.barFocused();
+  if (input === "click") desk.clicks++;
+  if (input === "stroke") desk.strokes++;
+  if (input.startsWith("mouse")) desk.api.barMouse(input);
+  if (input === "key") desk.api.barTyped({ type: "keyDown" });
+  if (input === "held") desk.down.add(A);
+  for (let i = 0; i < 45; i++) desk.api.audio(Buffer.alloc(640));
+  await tick();
+  if (input === "stop") desk.api.stop();
+  if (input === "slow") await desk.tick();
+  recognition.resolve(transcript);
+  await tick();
+  await tick();
+}
+for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  test(
+    provider +
+      " still reviews an explicit window close after silent activation",
+    async (t) => {
+      const d = twoScreens(t);
+      d.windowApp = "chrome";
+      await d.api.startSpeech(provider);
+      d.api.reviews("all");
+      await focusDuringSpeech(d, "Закрой Google Chrome.");
+      assert.equal(d.asked, true);
+      assert.equal(d.proposal.step.action, "close_window");
+      assert.deepEqual(d.changed, ["close"]);
+      assert.equal(d.api.voice, true);
+      d.api.stop();
+    },
+  );
+  test(
+    provider +
+      " accepts a named app command after a Windows focus event alone during speech",
+    async (t) => {
+      for (const [request, result, input] of [
+        ["Сверни калькулятор.", "minimize", "mouseMove"],
+        ["Разверни калькулятор.", "maximize", "slow"],
+        ["Открой Google Chrome.", "open", ""],
+        ["Закрой Google Chrome.", "close", "slow"],
+      ]) {
+        const d = twoScreens(t);
+        if (result === "close") d.windowApp = "chrome";
+        await d.api.startSpeech(provider);
+        await focusDuringSpeech(d, request, input);
+        if (result === "open") assert.deepEqual(d.opened, ["chrome"]);
+        else assert.deepEqual(d.changed, [result], request);
+        assert.equal(d.api.voice, true);
+        assert.deepEqual(d.sent, []);
+        assert.equal(d.frames + d.remote, 0);
+        d.api.stop();
+      }
+    },
+  );
+  test(
+    provider +
+      " preserves Stop, real takeover and target checks after a returning focus",
+    async (t) => {
+      for (const [phrase, input] of [
+        ["Сверни окно.", ""],
+        ["Открой новую вкладку.", ""],
+        ["Закрой Google Chrome.", "click"],
+        ["Закрой Google Chrome.", "stroke"],
+        ["Закрой Google Chrome.", "mouseDown"],
+        ["Закрой Google Chrome.", "mouseWheel"],
+        ["Закрой Google Chrome.", "key"],
+        ["Сверни калькулятор.", "held"],
+        ["Закрой Google Chrome.", "stop"],
+      ]) {
+        const d = twoScreens(t);
+        if (phrase.includes("Chrome")) d.windowApp = "chrome";
+        await d.api.startSpeech(provider);
+        await focusDuringSpeech(d, phrase, input);
+        assert.equal(d.api.voice, input !== "stop", input || phrase);
+        assert.equal(d.changed, undefined);
+        assert.deepEqual(d.opened, []);
+        assert.deepEqual(d.sent, []);
+        d.api.stop();
+      }
+    },
+  );
 }
 
 for (const provider of ["here", "ollama", "custom", "chatgpt"]) {

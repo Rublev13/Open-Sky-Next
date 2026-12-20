@@ -14,7 +14,7 @@ function chunk(name, data) {
   block.writeUInt32BE(crc32(block.subarray(4, -4)), block.length - 4);
   return block;
 }
-function button(green) {
+function button(rgb) {
   const width = 800,
     height = 480;
   const header = Buffer.alloc(13);
@@ -26,8 +26,7 @@ function button(green) {
     const line = y * (width * 3 + 1);
     buffer[line] = 0;
     if (y >= 150 && y < 330)
-      for (let x = 250; x < 550; x++)
-        buffer.set(green ? [12, 180, 28] : [12, 48, 250], line + 1 + x * 3);
+      for (let x = 250; x < 550; x++) buffer.set(rgb, line + 1 + x * 3);
   }
   return (
     "data:image/png;base64," +
@@ -64,7 +63,9 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
         ? require("../app/codex").Subscription
         : LocalVision;
   const desktop = !fixture && !!process.versions.electron;
-  const frames = fixture ? null : [button(false), button(true)];
+  const frames = fixture
+    ? null
+    : [button([12, 48, 250]), button([12, 180, 28])];
   const seen = new Set();
   const decoded = new Set();
   const start = Date.now();
@@ -206,7 +207,7 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
     server?.close();
   }
 }
-module.exports = { checkButton };
+module.exports = { checkButton, button };
 if (require.main === module)
   checkButton(process.argv.slice(2)).catch((error) => {
     console.error(error);

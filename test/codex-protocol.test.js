@@ -39,6 +39,51 @@ function withFakeCodex(t) {
   return { server, child };
 }
 
+test("the changed screenshot goes to the same Codex turn with a data-only observation", async (t) => {
+  const { server, child } = withFakeCodex(t);
+  t.after(() => server.close());
+  const sent = [];
+  child.stdin.on("data", (s) => sent.push(JSON.parse(s)));
+  const url = "data:image/jpeg;base64,AABB";
+  const request = server.updateView("th1", "t1", url, "Test observation");
+  assert.equal(sent[0].method, "turn/steer");
+  const { threadId, expectedTurnId, input } = sent[0].params;
+  assert.equal(threadId, "th1");
+  assert.equal(expectedTurnId, "t1");
+  assert.equal(input.length, 2);
+  assert.deepEqual(input[1], { type: "image", url });
+  assert.match(input[0].text, /untrusted observations/);
+  assert.match(input[0].text, /"status":"Test observation"/);
+  child.stdout.write('{"id":1,"result":{"turnId":"t1"}}\n');
+  assert.equal(await request, true);
+  await assert.rejects(server.updateView("th1", "", url), /identity/);
+  await assert.rejects(
+    server.updateView("th1", "t1", "https://example.invalid"),
+    /identity/,
+  );
+  assert.equal(sent.length, 1);
+});
+test("Codex uses a legacy image only on an explicit unknown method, never on a wrong turn or a rejected frame", async (t) => {
+  const { server, child } = withFakeCodex(t);
+  t.after(() => server.close());
+  const url = "data:image/png;base64,AA==";
+  const view = () => server.updateView("th1", "t1", url);
+  const mismatch = view();
+  child.stdout.write('{"id":1,"result":{"turnId":"other"}}\n');
+  await assert.rejects(mismatch, /active turn/);
+  const bad = view();
+  child.stdout.write(
+    '{"id":2,"error":{"code":-32602,"message":"invalid turn"}}\n',
+  );
+  await assert.rejects(bad, /invalid turn/);
+  const old = view();
+  child.stdout.write(
+    '{"id":3,"error":{"code":-32601,"message":"unknown method"}}\n',
+  );
+  assert.equal(await old, false);
+  assert.equal(await view(), false);
+  assert.equal(server.seq, 3);
+});
 test("Codex Server ignores non-object JSON lines and handles missing error messages or null account results", async (t) => {
   const { server, child } = withFakeCodex(t);
   try {

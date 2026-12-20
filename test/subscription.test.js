@@ -204,6 +204,38 @@ function desktopCall(id, ...steps) {
   return { ...tool, id, params: { ...tool.params, arguments: { steps } } };
 }
 
+test("Codex compares visible colours against the last pre-click view only", async () => {
+  const first = screenshot("red"),
+    second = screenshot("blue");
+  const frames = [first, second, first];
+  const { bot, events } = client(Mock, {
+    frame: async () => frames.shift(),
+    decode(url) {
+      const px = Buffer.alloc(100 * 100 * 4, 255);
+      const color = url === first ? [24, 17, 218, 255] : [250, 48, 12, 255];
+      for (let y = 40; y < 60; y++)
+        px.fill(Buffer.from(color), 4 * (y * 100 + 35), 4 * (y * 100 + 65));
+      return {
+        getSize: () => ({ width: 100, height: 100 }),
+        toBitmap: () => px,
+      };
+    },
+  });
+  await bot.ask("Click the center of the button once.");
+  assert.equal(bot.current.regions.boxes[0][0], "red");
+  assert.doesNotMatch(JSON.stringify(bot.current), /data:image/);
+  await bot.receive(desktopCall(1, { action: "wait", ms: 100 }));
+  assert.equal(bot.current.regions.boxes[0][0], "blue");
+  await bot.receive(desktopCall(2, { action: "click", x: 500, y: 500 }));
+  const items = bot.server.messages.at(-1).result.contentItems;
+  assert.match(items[0].text, /blue before.*red after/);
+  assert.deepEqual(items[1], { type: "inputImage", imageUrl: first });
+  assert.equal(events.length, 2);
+  assert.equal(frames.length, 0);
+  bot.interrupt();
+  assert.equal(bot.current, null);
+  bot.close();
+});
 test("a single unconfirmed click cannot be described as a completed change by ChatGPT", async () => {
   for (const changed of [false, true]) {
     const image = screenshot("blue");
@@ -313,6 +345,103 @@ test("a model insisting on moving after one click cannot loop, handle later call
   assert.match(events[1], /clicked once.*check/i);
   assert.doesNotMatch(events[1], /Done|Paused/i);
   assert.ok(!bot.closed);
+  bot.close();
+});
+test("a changed screen reaches Codex exactly once and control hints stay in the tool result", async () => {
+  for (const supported of [true, false]) {
+    const red = screenshot("red"),
+      frames = [screenshot("blue"), red];
+    const { bot, events } = client(Mock, {
+      frame: async () => frames.shift(),
+      observe: () => "untrusted label",
+    });
+    const views = [];
+    bot.server.updateView = async (...args) => {
+      views.push(args);
+      return supported;
+    };
+    await bot.ask("Click the center of the button once.");
+    const click = { action: "click", x: 500, y: 500 };
+    await bot.receive(desktopCall(1, click));
+    assert.deepEqual(views, [["test", "turn", red, undefined]]);
+    const { contentItems } = bot.server.messages.at(-1).result;
+    assert.equal(contentItems.length, supported ? 1 : 2);
+    assert.ok(contentItems[0].text.includes("untrusted label"));
+    if (supported)
+      assert.doesNotMatch(JSON.stringify(bot.current), /data:image/);
+    else assert.equal(contentItems[1].imageUrl, red);
+    await bot.receive(desktopCall(2, { action: "move", x: 720, y: 350 }));
+    assert.equal(
+      bot.server.messages.at(-1).result.contentItems.length,
+      supported ? 1 : 2,
+    );
+    assert.equal(views.length, 1);
+    assert.equal(frames.length, 0);
+    assert.deepEqual(events, [[click]]);
+    bot.close();
+  }
+});
+test("a pending Codex observation cannot resume an interrupted desktop call", async () => {
+  const frame = Promise.withResolvers();
+  const frames = [screenshot("blue"), screenshot("red")];
+  const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+  bot.server.updateView = () => frame.promise;
+  await bot.ask("Click the button once.");
+  const click = { action: "click", x: 500, y: 500 };
+  const action = bot.receive(desktopCall(1, click));
+  await tick();
+  assert.ok(bot.current.pending);
+  await assert.rejects(bot.receive(desktopCall(2, click)), /overlapping/);
+  bot.interrupt();
+  frame.resolve(true);
+  await action;
+  assert.equal(bot.current, null);
+  assert.equal(bot.server.messages.at(-1).method, "turn/interrupt");
+  assert.deepEqual(events, [[click]]);
+  bot.close();
+});
+test("waiting on a steered screenshot never resends it or retains it for a move", async () => {
+  const red = screenshot("red"),
+    frames = [screenshot("blue"), red, red, red];
+  const { bot, events } = client(Mock, { frame: async () => frames.shift() });
+  let deliveries = 0;
+  bot.server.updateView = async () => {
+    deliveries++;
+    return true;
+  };
+  await bot.ask("Click the center of the button once.");
+  const click = { action: "click", x: 500, y: 500 };
+  for (const [id, step] of [
+    click,
+    { action: "wait" },
+    { action: "wait" },
+    { action: "move", x: 250, y: 250 },
+  ].entries()) {
+    await bot.receive(desktopCall(id + 1, step));
+    assert.equal(bot.server.messages.at(-1).result.contentItems.length, 1);
+    assert.doesNotMatch(JSON.stringify(bot.current), /data:image/);
+  }
+  assert.equal(deliveries, 1);
+  assert.equal(frames.length, 0);
+  assert.deepEqual(events, [
+    [click],
+    [{ action: "wait" }],
+    [{ action: "wait" }],
+  ]);
+  bot.close();
+});
+test("no additional Codex input is generated from unchanged pixels", async () => {
+  const { bot, events } = client(Mock, {
+    frame: async () => screenshot("blue"),
+  });
+  bot.server.updateView = assert.fail;
+  await bot.ask("Click the button once.");
+  await bot.receive(desktopCall(1, { action: "click", x: 500, y: 500 }));
+  await bot.receive({
+    method: "turn/completed",
+    params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+  });
+  assert.match(events.at(-1), /couldn.t confirm/);
   bot.close();
 });
 test("a stopped single click never supplies its screen to a late movement request", async () => {

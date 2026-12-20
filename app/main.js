@@ -1258,6 +1258,10 @@ function choose(id) {
 // the way, or opening it for something else, doesn't.
 async function show({ listen = true } = {}) {
   if (!bar || bar.isDestroyed()) return;
+  // A shortcut, tray command or second launch explicitly summons the bar.
+  // Even without a mouse event this must cancel pending desktop input.
+  speechHands = undefined;
+  if (voice && busy) retainedFocus = undefined;
   const opened =
     listen && !bar.isVisible() && !visibility?.parked && !setup?.active;
   if (visibility) visibility.parked = false;
@@ -1315,6 +1319,50 @@ let holding = false;
 // there was no other foreground window. That is different from returning
 // to it during a task. Never treat this as permission to type or click.
 let retainedFocus, refusedFocus;
+// Windows can reactivate the bar while a local utterance is being
+// transcribed. Track actual input from speech onset, before arm() starts.
+// This exception is limited to a named window or a single local launch.
+// It never lets a model, workflow, keystroke or click target the bar.
+let speechHands;
+function trackSpeechInput() {
+  speechHands = undefined;
+  if (
+    process.platform !== "win32" ||
+    !continuous() ||
+    !live?.speech?.recognize ||
+    reviewing() ||
+    driver.typing() ||
+    driver.pressing?.()
+  )
+    return;
+  const { clicks, strokes } = guard.hands();
+  if (Number.isInteger(clicks) && Number.isInteger(strokes)) {
+    countInput();
+    speechHands = { clicks, strokes };
+  }
+}
+function quietReturn() {
+  if (
+    !speechHands ||
+    !voice ||
+    holding !== "interrupted" ||
+    guard.concurrent ||
+    reviewing()
+  )
+    return false;
+  const { clicks, strokes } = guard.hands();
+  return (
+    clicks === speechHands?.clicks &&
+    strokes === speechHands?.strokes &&
+    !driver.typing() &&
+    !driver.pressing?.()
+  );
+}
+function barMouse(_, { type }) {
+  // A webContents input can also arrive between native counter samples.
+  if (type === "mouseDown" || type === "mouseWheel" || type === "contextMenu")
+    speechHands = undefined;
+}
 // Typing into an automatically listening Windows bar temporarily releases
 // the microphone. Only submitting that draft can ask for it back. Stop,
 // hiding, a new session or an error invalidates any queued resumption.
@@ -1374,7 +1422,7 @@ function barFocused() {
   if (voice && busy && process.platform === "win32") holding = "interrupted";
 }
 function barTyped({ type }) {
-  if (type === "keyDown") retainedFocus = undefined;
+  if (type === "keyDown") speechHands = retainedFocus = undefined;
   if (
     type === "keyDown" &&
     (holding === "clicked" || holding === "interrupted")
@@ -1449,6 +1497,7 @@ const sharing = createShare(async () => {
     : null;
 });
 function cancel() {
+  speechHands = undefined;
   afterChoice = undefined;
   if (!voice) retainedFocus = undefined;
   // Whisper interrupts at speech onset, before we know the next command.
@@ -1516,6 +1565,7 @@ function recoverTurn(message) {
   return true;
 }
 function finish(message, kind = "done") {
+  speechHands = undefined;
   if (
     (continuous() || typedVoice?.submitted) &&
     (guard.unverified || guard.unverifiedClick)
@@ -1638,7 +1688,7 @@ function arm() {
       if (
         (!ownPointer && moved(current)) ||
         typing ||
-        (bar.isFocused() && !stillHoldingFocus(true))
+        (bar.isFocused() && !stillHoldingFocus(true) && !quietReturn())
       ) {
         if (recoverTurn("Paused · You took control")) return;
         // A local lookup can still be waiting before a client exists.
@@ -1848,7 +1898,8 @@ async function changeWindow(command) {
     driver.clicks?.() === clicks &&
     driver.strokes?.() === strokes &&
     (!bar.isFocused() ||
-      ((command.app || command.media) && stillHoldingFocus()));
+      ((command.app || command.media) && stillHoldingFocus()) ||
+      (command.app && quietReturn()));
   const confirm = async (target) => {
     const text = command.media
       ? mediaLabels.get(command.media)?.[ru ? 1 : 0]
@@ -2329,7 +2380,7 @@ async function execute(steps, localOnly, resolveStep, scope) {
         voice &&
         (driver.typing() ||
           driver.pressing?.() ||
-          (bar.isFocused() && !stillHoldingFocus()))
+          (bar.isFocused() && !stillHoldingFocus() && !quietReturn()))
       )
         throw Error("Paused · You took control");
       signal.throwIfAborted();
@@ -2582,6 +2633,10 @@ function connect(forSpeech = false) {
       if (screen) return switchScreen(screen);
       const math = localMath(text);
       const state = local && (named?.window || localWindow(text));
+      // Forget the transcription exception before processing any other
+      // request, including a website, media key, workflow or model prompt.
+      if (!state?.app && named?.step?.action !== "open")
+        speechHands = undefined;
       if (state) return changeWindow(state);
       if (named?.media)
         return changeWindow({ action: "media", media: named.media });
@@ -2649,7 +2704,10 @@ function connect(forSpeech = false) {
     status: (text) => {
       // They started to speak. A pause in the sentence no longer hides the bar,
       // so give the keyboard back now, well before anything is sent.
-      if (text === "Listening…") handBack();
+      if (text === "Listening…") {
+        handBack();
+        trackSpeechInput();
+      }
       busy = true;
       ui("busy", true);
       watchEscape();
@@ -3451,6 +3509,8 @@ else
       retainedFocus = undefined;
     });
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
+    if (process.platform === "win32")
+      bar.webContents.on("before-mouse-event", barMouse);
     const initialDisplay = primary();
     placeBar(
       bar,
