@@ -11,7 +11,14 @@ app.setPath("userData", mkdtempSync(join(tmpdir(), "sky-display-")));
 app
   .whenReady()
   .then(async () => {
-    const screens = new WorkScreen(screen);
+    const native =
+      process.platform === "win32" && require("../app/windows-state").native();
+    const screens = new WorkScreen(
+      screen,
+      native
+        ? (bounds) => native.bounds(screen.dipToScreenRect(null, bounds))
+        : undefined,
+    );
     const sources = await desktopCapturer.getSources({
       types: ["screen"],
       thumbnailSize: { width: 0, height: 0 },
@@ -95,8 +102,22 @@ app
           Math.abs(win.getBounds().height - initial.height) <= 2,
       );
       assert.deepEqual(layout.fit(screen, win.getBounds()), initial);
-      if (process.platform !== "darwin") {
-        console.log("native display", screen.dipToScreenRect(null, bounds));
+      if (native) {
+        const rect = screen.dipToScreenRect(null, bounds);
+        const pixels = native.bounds(rect);
+        console.log("native display", pixels);
+        assert.ok(pixels);
+        const option = screens.options(true).find((screen) => screen.id === id);
+        assert.equal(option.width, pixels.width);
+        assert.equal(option.height, pixels.height);
+        assert.equal(native.display(pixels), native.display(rect));
+        for (const delta of [-1, 1]) {
+          assert.deepEqual(
+            native.bounds({ ...pixels, width: pixels.width + delta }),
+            pixels,
+          );
+        }
+        assert.equal(native.bounds({ ...pixels, x: pixels.x + 10 }), null);
         for (const ratio of [0, 0.25, 0.5, 0.75, 1]) {
           const point = {
             x: bounds.x + Math.round(ratio * (bounds.width - 1)),

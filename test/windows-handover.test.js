@@ -139,7 +139,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         getAllDisplays: () => state.displays ?? [{ id: 1, bounds }],
         getCursorScreenPoint: () => ({ x: 500, y: 500 }),
         dipToScreenPoint: (point) => point,
-        dipToScreenRect: (_, rect) => rect,
+        dipToScreenRect: (_, rect) => state.toPixels?.(rect) ?? rect,
       },
     },
     // Nothing really opens.
@@ -166,6 +166,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         });
         return {
           display: () => 1,
+          bounds: (rect) => (state.monitor ? state.monitor(rect) : rect),
           foreground: () => "calc",
           snapshot: snap,
           windows: () => [snap("calc")],
@@ -308,6 +309,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
           workScreen.choose(id);
           guard.access.focus = async () => state.focused?.();
         },
+        screenOptions: () => workScreen.options(),
         runDisconnected(text) {
           live = null;
           config.provider = "chatgpt";
@@ -1214,6 +1216,79 @@ test("a foreground click uses the chosen screen, even with a negative origin", a
   assert.deepEqual(desk.sent, [{ x: -500, y: 500 }]);
 });
 
+// A 4K monitor at 225% cannot be represented by an integer DIP width.
+// Converting both edges to physical pixels can lose or gain a pixel.
+function scaledScreens(t, delta) {
+  const desk = working(t);
+  const first = { x: 0, y: 0, width: 3840, height: 2160 };
+  const second = { x: -1920, y: 537, width: 1920, height: 1080 };
+  desk.displays = [
+    {
+      id: 1,
+      scaleFactor: 2.25,
+      bounds: { x: 0, y: 0, width: 1707, height: 960 },
+    },
+    {
+      id: 2,
+      scaleFactor: 1.25,
+      bounds: { x: -1536, y: 430, width: 1536, height: 865 },
+    },
+  ];
+  desk.toPixels = (rect) =>
+    rect.x < 0
+      ? { ...second, y: second.y + delta, height: second.height - delta }
+      : { ...first, width: first.width + delta };
+  desk.monitor = (rect) => (rect.x < 0 ? second : first);
+  desk.useScreen = (id) => {
+    const frame = id === 1 ? first : second;
+    desk.api.workOn(id);
+    desk.focused = () => ({
+      window: desk.front,
+      frame,
+      field: {
+        id: "address",
+        x: frame.x + 64,
+        y: frame.y + 88,
+        width: 450,
+        height: 45,
+      },
+    });
+  };
+  return desk;
+}
+test("225% + 125% show the actual 4K and Full HD sizes and accept a focused browser on either screen", async (t) => {
+  for (const delta of [-1, 1]) {
+    const desk = scaledScreens(t, delta);
+    for (const id of [1, 2]) {
+      desk.useScreen(id);
+      await desk.api.act([type], true);
+    }
+    assert.deepEqual(
+      desk.sent,
+      [..."hihi"].map((char) => ["editor", char]),
+    );
+    assert.deepEqual(
+      desk.api.screenOptions().map(({ width, height }) => [width, height]),
+      [
+        [3840, 2160],
+        [1920, 1080],
+      ],
+    );
+  }
+});
+test("DIP rounding never authorizes a field or window that crosses the physical screen edge", async (t) => {
+  const desk = scaledScreens(t, 1);
+  for (const problem of ["window", "field", "removed"]) {
+    desk.useScreen(1);
+    const focus = desk.focused();
+    if (problem === "window") focus.frame = { ...focus.frame, width: 3841 };
+    if (problem === "field") focus.field = { ...focus.field, x: 3391 };
+    if (problem === "removed") desk.monitor = () => null;
+    desk.focused = () => focus;
+    await assert.rejects(desk.api.act([type], true), /Paused/);
+  }
+  assert.deepEqual(desk.sent, []);
+});
 test("a window spanning both screens cannot receive a shortcut", async (t) => {
   const desk = twoScreens(t);
   desk.focused = () => ({

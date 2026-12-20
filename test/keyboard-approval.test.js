@@ -50,6 +50,7 @@ function desktop(platform) {
       },
     },
     "./native": driver,
+    "./windows-state": { native: () => ({ bounds: (rect) => rect }) },
     "./linux": { linux: () => driver },
     "./updates": { Updates: class {} },
     "./controls/platform": {

@@ -394,7 +394,16 @@ function problem(message) {
   );
 }
 const primary = () => screen.getPrimaryDisplay();
-const workScreen = new WorkScreen(screen);
+// UI Automation and DWM use physical pixels. A rounded Electron rectangle
+// locates the monitor, but only its verified native edges authorize input.
+function windowsBounds(bounds) {
+  const rect = screen.dipToScreenRect(null, bounds);
+  return require("./windows-state").native().bounds(rect);
+}
+const workScreen = new WorkScreen(
+  screen,
+  process.platform === "win32" ? windowsBounds : undefined,
+);
 const multiple = () => !linux && workScreen.all().length > 1;
 // On GNOME the person picks which display to share.
 const shared = () => {
@@ -423,9 +432,7 @@ const guard = new Guard({
     const display = shared();
     if (mac) return display.bounds;
     if (linux && display.scaleFactor !== 1) return null;
-    return linux
-      ? display.bounds
-      : screen.dipToScreenRect(null, display.bounds);
+    return linux ? display.bounds : windowsBounds(display.bounds);
   },
   showLabel: mark,
   read: () => media("frame"),

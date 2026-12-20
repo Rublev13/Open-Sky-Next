@@ -2,8 +2,9 @@
 // the same display ID on another day can mean a different screen.
 const missing = "Choose a screen in Settings → More.";
 class WorkScreen {
-  constructor(screen) {
+  constructor(screen, physicalBounds) {
     this.screen = screen;
+    this.physicalBounds = physicalBounds;
   }
   all() {
     return this.screen.getAllDisplays?.() ?? [];
@@ -14,15 +15,18 @@ class WorkScreen {
     const main = this.screen.getPrimaryDisplay().id;
     return displays
       .filter((d) => this.unique(d.id, displays))
-      .map(({ id, label, bounds, scaleFactor = 1 }) => ({
-        id,
-        main: id === main,
-        label,
-        width: Math.round(bounds.width * scaleFactor),
-        height: Math.round(bounds.height * scaleFactor),
-        scale: Math.round(scaleFactor * 100),
-        selected: !this.disconnected && id === (this.id ?? main),
-      }))
+      .map(({ id, label, bounds, scaleFactor = 1 }) => {
+        const pixels = this.physicalBounds?.(bounds);
+        return {
+          id,
+          main: id === main,
+          label,
+          width: pixels?.width ?? Math.round(bounds.width * scaleFactor),
+          height: pixels?.height ?? Math.round(bounds.height * scaleFactor),
+          scale: Math.round(scaleFactor * 100),
+          selected: !this.disconnected && id === (this.id ?? main),
+        };
+      })
       .sort((a, b) => Number(b.main) - Number(a.main));
   }
   unique(id, displays = this.all()) {

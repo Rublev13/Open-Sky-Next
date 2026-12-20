@@ -4,12 +4,30 @@
 
 ## Подготовка
 
-Понадобятся Node.js 22.13 или новее и установленный [Claude Code](https://code.claude.com/docs/en/setup) либо [Gemini CLI](https://geminicli.com/docs/get-started/installation/). Пример проверялся с Node.js 24. Распакуйте приложение в постоянную папку, где можно создавать файлы. Откройте PowerShell рядом с `Open Sky Next.exe`.
+Понадобятся Node.js 22.13 или новее и установленный [Claude Code](https://code.claude.com/docs/en/setup) либо [Gemini CLI](https://geminicli.com/docs/get-started/installation/). Пример проверялся с Node.js 24. Выберите путь ниже для своей установки. Запускайте настройку в своём профиле без прав администратора. Закройте другие экземпляры моста перед обновлением программы.
+
+**Windows.** Откройте сеанс PowerShell в папке с `Open Sky Next.exe`. В установленной версии найти её можно через свойства ярлыка. Для ZIP сначала распакуйте весь архив в постоянную папку.
 
 ```powershell
-node .\resources\open-sky-mcp.cjs --configure
-Set-Location -LiteralPath '.\Open Sky Clients'
+node .\resources\open-sky-mcp.cjs --configure "$HOME\Open Sky Clients"
+Set-Location -LiteralPath "$HOME\Open Sky Clients"
 ```
+
+**macOS.** Скопируйте приложение в `/Applications` и запустите в терминале
+
+```sh
+node "/Applications/Open Sky Next.app/Contents/Resources/open-sky-mcp.cjs" --configure "$HOME/Open Sky Clients"
+cd "$HOME/Open Sky Clients"
+```
+
+**Linux.** Для DEB используйте
+
+```sh
+node "/opt/Open Sky Next/resources/open-sky-mcp.cjs" --configure "$HOME/Open Sky Clients"
+cd "$HOME/Open Sky Clients"
+```
+
+Для tar.gz укажите полный путь к `resources/open-sky-mcp.cjs` внутри распакованного каталога. Путь к содержимому смонтированного AppImage меняется между запусками, поэтому для постоянного подключения выбирайте DEB или tar.gz.
 
 Команда создаёт **новую** папку с проектными файлами `.mcp.json` для Claude Code, `.gemini/settings.json` для Gemini CLI и `.agents/mcp_config.json` для [Antigravity CLI](https://antigravity.google/docs/mcp/). Если она уже была создана для этой сборки, достаточно перейти в неё. Скрипт не меняет глобальные настройки, не записывает ключи и не перезаписывает существующую папку. Для другого пути передайте его после `--configure`. Для запуска из исходников после установки зависимостей используйте `node .\bin\open-sky-mcp.cjs --configure` из корня репозитория.
 

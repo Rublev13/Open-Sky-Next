@@ -104,6 +104,7 @@ const fakeWindow = () => ({
   max: true,
 });
 require("../app/windows-state").native = () => ({
+  bounds: (rect) => rect,
   foreground: () => 42,
   display: () => 1,
   windows: () => [fakeWindow()],

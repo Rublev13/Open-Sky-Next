@@ -131,7 +131,7 @@ function native() {
       close(handle);
     }
   }
-  function display({ x, y, width, height }) {
+  function monitorFor({ x, y, width, height }) {
     if (
       ![x, y, width, height].every(Number.isFinite) ||
       width <= 0 ||
@@ -152,7 +152,16 @@ function native() {
     for (let i = 0; i < 16; i += 4)
       if (Math.abs(area.readInt32LE(i) - data.readInt32LE(4 + i)) > 3)
         return null;
-    return id;
+    // Use the physical edges, never an enlarged DIP estimate. Even a
+    // one-pixel error can select a neighbour or reject a maximized window.
+    const [left, top, right, bottom] = [4, 8, 12, 16].map((i) =>
+      data.readInt32LE(i),
+    );
+    if (right <= left || bottom <= top) return null;
+    return {
+      id,
+      bounds: { x: left, y: top, width: right - left, height: bottom - top },
+    };
   }
   function snapshot(id) {
     if (!id || !visible(id) || !enabled(id) || window(id, 4)) return null; // GW_OWNER
@@ -210,7 +219,8 @@ function native() {
     return visible(id) ? "open" : "hidden";
   }
   return (instance = {
-    display,
+    display: (rect) => monitorFor(rect)?.id ?? null,
+    bounds: (rect) => monitorFor(rect)?.bounds ?? null,
     foreground,
     windows,
     snapshot,
