@@ -36,6 +36,9 @@ jobs:
       - name: Fetch and start the pinned native Codex connector without signing in
         if: runner.os != 'Linux'
         run: node scripts/check-connector.js
+      - name: Verify the single-click fallback on a disposable Windows desktop
+        if: runner.os == 'Windows'
+        run: npm run test:windows-button -- --hosted-click
       - name: Exercise X11 keyboard modifiers on a private display
         if: runner.os == 'Linux'
         shell: bash
