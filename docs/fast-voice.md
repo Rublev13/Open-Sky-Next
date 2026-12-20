@@ -8,7 +8,7 @@ When I say “scroll down”, my computer already knows which window has focus. 
 
 ## Choose a setup
 
-[Opensky 0.9.4](../README.md#download) turns speech into text on your Mac or Windows PC, with nothing to install. If you have an older version, choose **Check for updates** in the menu bar or tray.
+[Open Sky Next 0.9.9](../README.md#download) includes GigaAM and Whisper for Windows, macOS and Linux x64. The figures in this article are the original OpenSky benchmarks.
 
 <p align="center">
   <img src="screenshots/setup-ai.png" width="60%" alt="Choose your AI: ChatGPT, this computer, an API key or your own server">
@@ -31,15 +31,15 @@ Audio stays on your computer while **Settings → Voice → Turn speech into tex
 
 ### I want speech and vision to stay on my computer
 
-On Mac or Windows, choose **Keep it on this Mac** or **this PC** in setup. It downloads Qwen3-VL 2B once, 1.9 GB, and uses it with the speech recognition that’s already included. To keep everything offline after that, turn off **Settings → More → Updates → Check every day**.
+On macOS, Windows or a supported Linux desktop, choose the on-device model in setup. It downloads Qwen3-VL 2B once, 1.9 GB, and uses it with the speech recognition that’s already included. To keep everything offline after that, turn off **Settings → More → Updates → Check every day**.
 
-On Linux, or to use your own model, set up [Ollama](local.md#ollama) or [MonstarX Studio](local.md#monstarx-studio) and choose **Connect your own server**.
+To use your own model, set up [Ollama](local.md#ollama) or [MonstarX Studio](local.md#monstarx-studio) and choose **Connect your own server**.
 
 In my [seven-control test](latency.md#pointing-at-controls), Qwen3-VL 2B in Ollama located all seven controls with a median of **1.14 seconds** from an image already in memory to a checked location. Qwen3-VL 4B also found all seven and took **2.33 seconds**. Seven controls are a small sample. Try pointing before you let a new model click.
 
 ### Start Whisper
 
-You only need this on Linux, for the [scroll test](#run-the-test), or to try a larger speech model.
+Use this external server for the [scroll test](#run-the-test) or to try a larger speech model.
 
 Use Node.js 24, CMake, a C++ toolchain, curl and tar. The [Studio helper](https://github.com/saadkamal/monstarx-studio/blob/main/docs/opensky.md) runs independently of the Studio app. I tested this on Apple silicon. The Windows and Linux helper builds still need testing on those platforms.
 

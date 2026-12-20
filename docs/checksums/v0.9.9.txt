@@ -1,0 +1,7 @@
+9d02f8888180efdbd128e0200df7f8aa7f28f254389c41f8f48af982e6c41706  Open-Sky-Next-0.9.9-linux-amd64.deb
+8aea84d74e67c80a1dd50af7a2672eb8c7d909c1a0a233e901cde6c4a9a545d4  Open-Sky-Next-0.9.9-linux-x64.AppImage
+1e56e45fac0aab20533437082d81b812fbe3c4480e733fce3188417711e69ff6  Open-Sky-Next-0.9.9-linux-x64.tar.gz
+ecdfbf10cd7e563df883c82d9057f7badbe12332f459537c134d91b6a865de7e  Open-Sky-Next-0.9.9-mac-arm64.dmg
+728e0cf0d4ccbf9ca0844a23a1ffa619c4a2b8345ba5384f11a67026ba840896  Open-Sky-Next-0.9.9-mac-x64.dmg
+c1a85bc157714ef0f69405a2c61867499416e6c66dd5cd4e385c483c48b2dc46  Open-Sky-Next-0.9.9-win-x64-Setup.exe
+24e7c87989d32cf20df18483d1889ee7b0a0cc82dbb2da5fe442b0a359171a44  Open-Sky-Next-0.9.9-win-x64.zip

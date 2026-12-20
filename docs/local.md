@@ -1,8 +1,8 @@
 # Run Open Sky Next locally
 
-[Русская инструкция](../README.md#как-подключить-модель) · [Проверка моделей в 0.9.8](verification.md) · [Голосовые и текстовые команды](command-reference.md)
+[Русская инструкция](../README.md#как-подключить-модель) · [Проверка моделей в 0.9.9](verification.md) · [Голосовые и текстовые команды](command-reference.md)
 
-On Windows x64, the local speech options include GigaAM v4 E2E-RNN-T and Whisper. GigaAM is the default for local recognition in Russian. macOS includes Whisper. Linux needs a separate speech service for local voice. A plain text request is enough to test the connection and the command catalog.
+The Windows x64, Linux x64 and both macOS releases include GigaAM v4 E2E-RNN-T Q8_0 and Whisper. Russian selects GigaAM by default for local recognition. Use **Settings → Voice** to try a phrase without running it. The custom Whisper port described below overrides both packaged engines.
 
 ## LM Studio
 
@@ -12,7 +12,7 @@ On Windows x64, the local speech options include GigaAM v4 E2E-RNN-T and Whisper
 
 ## Built-in model
 
-**On a Mac or Windows PC, choose Keep it on this Mac or this PC in setup.** Open Sky Next downloads a vision model once, 1.9 GB, and runs it together with the speech recognition that’s already included. There’s nothing else to install, no account, no API key and no charge. After that it works with the internet disconnected.
+**Choose the on-device model in setup.** Open Sky Next downloads two Qwen3-VL files once, about 1.9 GB in total. The app checks both files and starts its own llama server. No account or API key is required. After setup the model can run offline. On Linux, use a supported [desktop session](linux.md). The niri and Sway experiment runs only a few typed commands.
 
 The rest of this page is for Linux, or for running a model of your own with **Ollama**, [MonstarX Studio](https://github.com/saadkamal/monstarx-studio) or **Rapid-MLX**. Those servers run separately from Open Sky Next. Choose one and connect it with **Connect your own server**.
 
@@ -22,7 +22,7 @@ The rest of this page is for Linux, or for running a model of your own with **Ol
 2. Run `ollama pull qwen3-vl:2b-instruct`. This was the quickest model in my [pointing test](latency.md#local-models).
 3. In setup, or under **Settings → Your AI → Switch**, choose **Connect your own server** and enter `http://localhost:11434/v1`. Press **Connect**, pick the model and press **Continue**. Try `point to the mute button` while the call controls are visible. This phrasing draws a label. It won’t click a guessed coordinate.
 
-Open Sky Next sends each likely model a tiny test picture and grays out those that can’t see it. For speech on Linux, add Whisper below.
+Open Sky Next sends each likely model a tiny test picture and grays out those that can’t see it.
 
 Start with [Qwen3-VL 2B Instruct](https://ollama.com/library/qwen3-vl:2b-instruct) first. It placed the marker inside all seven controls in the upstream [screenshot test](latency.md#pointing-at-controls). [4B Instruct](https://ollama.com/library/qwen3-vl:4b-instruct) matched that result and took longer. Gemma 3 4B found one of seven. Check the labels in your own apps before asking a model to click. These results cover seven images and say little about longer tasks.
 
@@ -48,11 +48,11 @@ This applies to your own server, Vercel AI Gateway, OpenRouter and TrustedRouter
 
 ## Add voice with Whisper
 
-**The Mac and Windows apps include Whisper.** There’s nothing to install or start. Open Sky Next runs it when you first use voice and stops it when you quit. While it’s in use, your audio stays on this computer. A live conversation sends your voice to that AI instead. Check **Settings → Voice** before you speak. It shows who hears you.
+**Whisper is included on all supported platforms.** Open Sky Next starts it when needed and stops it on exit. For Russian, you can switch between GigaAM and Whisper under **Settings → Voice**. Check the indicator before speaking. In a live conversation the provider receives audio directly.
 
-The rest of this section is for Linux, or for running your own speech server. Set `OPENSKY_WHISPER_PORT` to use your server in place of the included one, for example to try the larger `small` model.
+To use a separate speech server, set `OPENSKY_WHISPER_PORT` before launching the app. Clear it and restart to return to the bundled engines. The following steps are optional.
 
-The upstream developer added two optional servers to the [Studio source tree](https://github.com/saadkamal/monstarx-studio/blob/main/docs/opensky.md). You can run either from a terminal without installing the Studio desktop app. They’re separate from the Studio 0.6.0 downloads. For the setup scripts you’ll need Node.js 22.18+ or 24, CMake, a C++ toolchain, curl and tar. I tested the builds on Apple silicon. The Windows and Linux helper builds still need testing on those platforms.
+The upstream developer added two optional servers to the [Studio source tree](https://github.com/saadkamal/monstarx-studio/blob/main/docs/opensky.md). You can run either from a terminal without installing the Studio desktop app. They’re separate from the Studio 0.6.0 downloads. For the setup scripts you’ll need Node.js 22.18+ or 24, CMake, a C++ toolchain, curl and tar. The upstream developer tested the external helpers on Apple silicon.
 
 ```sh
 git clone https://github.com/saadkamal/monstarx-studio.git
@@ -85,7 +85,7 @@ On Windows, if the bar keeps focus when voice starts, Open Sky Next briefly hide
 
 ### Using Whisper with a ChatGPT subscription
 
-Choose **Use ChatGPT** in setup and sign in. Then look at **Settings → Voice → Turn speech into text on this computer**. While it’s on, the sound stays with you. While it’s off, ChatGPT gets a voice clip of each request, if the model understands speech. Mac and Windows start with it on. If you turned it off in an earlier version, it’s still off. On Linux, start Whisper, then turn it on yourself. Try “scroll down”, “a little more” or “new tab”. These run on your computer without sending a screenshot. Try “what does this error mean?” and ChatGPT receives the text and a screenshot. Your usual plan limits apply.
+Choose **Use ChatGPT** in setup and sign in. Then look at **Settings → Voice → Turn speech into text on this computer**. While it’s on, the sound stays with you. While it’s off, ChatGPT gets a voice clip of each request, if the model understands speech. Fresh installations with packaged speech start with local recognition on. Upgrades keep your previous choice. Try “scroll down”, “a little more” or “new tab”. These run on your computer without sending a screenshot. Try “what does this error mean?” and ChatGPT receives the text and a screenshot. Your usual plan limits apply.
 
 Whisper can start on a short command during the pause at the end. If you keep talking, Open Sky Next discards that attempt. Press Escape to stop. If Whisper goes offline, you can still type.
 
