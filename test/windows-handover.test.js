@@ -146,7 +146,8 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     // Nothing really opens.
     "node:child_process": {
       ...require("node:child_process"),
-      spawn() {
+      spawn(file) {
+        (state.launched ??= []).push(require("node:path").win32.basename(file));
         const child = new EventEmitter();
         child.unref = () => {};
         queueMicrotask(() => child.emit("spawn"));
@@ -432,6 +433,68 @@ async function focusDuringSpeech(desk, transcript, input = "") {
   await tick();
 }
 for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  test(
+    provider +
+      " asks for the missing voice target and accepts the next complete request",
+    async (t) => {
+      const d = twoScreens(t);
+      d.windowApp = "chrome";
+      await d.api.startSpeech(provider);
+      // A synthesized “Разверни WhatsApp” lost the entire application name.
+      // An active browser must never inherit that instruction.
+      for (const phrase of [
+        "Разверни.",
+        "Разверни окно.",
+        "Сверни окно.",
+        "Восстанови окно.",
+        "Закрой окно.",
+        "Закрой приложение.",
+        "Сверни, пожалуйста!",
+        "Восстанови",
+        "Опен Скай Некст, закрой.",
+        "Открой",
+        "Переключись на",
+        "Please maximize.",
+        "Close",
+        "Close the window.",
+      ]) {
+        await say(d, phrase, 45);
+        assert.equal(d.ended.at(-1)?.kind, "reply", phrase);
+        assert.match(d.ended.at(-1)?.text, /current window|программ|окно/u);
+        assert.equal(d.changed, undefined, phrase);
+        assert.equal(d.launched, undefined, phrase);
+        assert.deepEqual(d.opened, [], phrase);
+        assert.deepEqual(d.sent, [], phrase);
+        assert.equal(d.frames + d.remote, 0);
+        assert.equal(d.api.voice, true);
+      }
+      await say(d, "Разверни окно Хрома.", 45);
+      assert.deepEqual(d.changed, ["maximize"]);
+      assert.equal(d.api.voice, true);
+      d.api.stop();
+    },
+  );
+  test(
+    provider +
+      " accepts a spoken Russian launch after automatic bar activation",
+    async (t) => {
+      for (const [phrase, id] of [
+        ["Открой Гугл Хром.", "chrome"],
+        ["Открой Хром.", "chrome"],
+        ["Открой приложение Калькулятор", "calc.exe"],
+        ["Открой Блокнот.", "notepad.exe"],
+      ]) {
+        const d = twoScreens(t);
+        await d.api.startSpeech(provider);
+        await focusDuringSpeech(d, phrase);
+        assert.deepEqual([...d.opened, ...(d.launched ?? [])], [id], phrase);
+        assert.deepEqual(d.sent, []);
+        assert.equal(d.frames + d.remote, 0);
+        assert.equal(d.api.voice, true);
+        d.api.stop();
+      }
+    },
+  );
   test(
     provider +
       " still reviews an explicit window close after silent activation",
@@ -765,6 +828,9 @@ for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
       await desk.api.startSpeech(provider);
       const pending = Promise.withResolvers();
       await say(desk, pending.promise, 45);
+      // A real user click must cancel a spoken launch. A focus event
+      // alone is covered above with the exact same recognized phrase.
+      desk.clicks++;
       desk.barFocused = true;
       desk.api.barFocused();
       await desk.tick();

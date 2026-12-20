@@ -274,6 +274,8 @@ const russianApps = new Map([
   ["ватсапп", "whatsapp"],
   ["вотсап", "whatsapp"],
   ["тимс", "teams"],
+  ["слэк", "slack"],
+  ["слак", "slack"],
   ["паинт", "paint"],
   ["пэйнт", "paint"],
   ["пейнт", "paint"],
@@ -294,15 +296,26 @@ const russianApps = new Map([
   ["brave", "brave"],
   ["фаерфокс", "firefox"],
   ["файрфокс", "firefox"],
+  ["файерфокс", "firefox"],
   ["firefox", "firefox"],
   ["эдж", "edge"],
   ["edge", "edge"],
   ["microsoft edge", "edge"],
   ["эксель", "excel"],
+  ["эксел", "excel"],
+  ["эксэл", "excel"],
   ["excel", "excel"],
   ["ворд", "word"],
   ["word", "word"],
   ["vs code", "vscode"],
+  ["vs код", "vscode"],
+  ["ви эс код", "vscode"],
+  ["виэс код", "vscode"],
+  ["виэскод", "vscode"],
+  ["visual studio код", "vscode"],
+  ["вижуал студио код", "vscode"],
+  ["вишуал студио код", "vscode"],
+  ["визуал студио код", "vscode"],
   ["visual studio code", "vscode"],
 ]);
 function spokenRussian(text) {
@@ -323,9 +336,14 @@ function russianApp(raw, platform) {
     .replace(/^(?:программу|приложение) /, "")
     .replace(/^(?:«([^«»]+)»|"([^"]+)")$/, "$1$2")
     .replace(/^(?:браузер )?(?:(?:google|гугл)[ -])?(?=хром$|chrome$)/, "")
-    .replace(/^майкрософт (?=ворд$|эксель$|эдж$|пауэрпоинт$)/, "");
+    .replace(
+      /^(?:майкрософт|microsoft) (?=ворд$|word$|экс(?:ел|эл)ь?$|excel$|эдж$|edge$|пауэр ?поинт$|powerpoint$|тимс$|teams$)/,
+      "",
+    );
   const folder = name.startsWith("папку ");
-  const key = folder ? name.slice(6) : name;
+  const key = folder
+    ? name.slice(6).replace(/^(?:«([^«»]+)»|"([^"]+)")$/, "$1$2")
+    : name;
   const app = russianApps.get(key) || appName(key, platform);
   if (folders.includes(app)) return app;
   if (

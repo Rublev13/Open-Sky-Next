@@ -4,6 +4,7 @@ const { execFileSync } = require("node:child_process");
 const { join, resolve } = require("node:path");
 const assert = require("node:assert/strict");
 const { GigaAM } = require("../app/gigaam");
+const { speechSample } = require("./speech-sample");
 const { wave } = require("../app/speech");
 const {
   usePackagedWhisper,
@@ -16,7 +17,11 @@ const { stopPhrase } = require("../app/voice-turn");
 const { screenCommand } = require("../app/screen-command");
 const { numberCommand } = require("../app/controls/numbers");
 const { windowCommand } = require("../app/window-command");
-const { CommandCatalog, commandHelp } = require("../app/command-catalog");
+const {
+  CommandCatalog,
+  commandHelp,
+  incompleteWindowCommand,
+} = require("../app/command-catalog");
 
 const voiceCommands = [
   ["Закрой Гугл Хром.", "close.chrome"],
@@ -44,6 +49,10 @@ const voiceCommands = [
   ["Открой папку Загрузки.", "open.downloads"],
   ["Открой Диспетчер задач.", "open.taskmanager"],
   ["Переключись на калькулятор.", "focus.calculator"],
+  ["Разверни.", "clarify"],
+  ["Закрой окно.", "clarify"],
+  ["Закрой текущее окно.", "close.active"],
+  ["Разверни Ватсап.", "maximize.whatsapp"],
 ];
 
 const phrases = [
@@ -66,7 +75,7 @@ const phrases = [
   "Разверни Гугл Хром.",
   "Запусти приложение Блокнот.",
   "Открой мне, пожалуйста, калькулятор.",
-  "Разверни окно.",
+  "Разверни текущее окно.",
   "Нажми кнопку Сохранить.",
   "Переключись на левый монитор.",
   "Выбери экран справа.",
@@ -83,7 +92,8 @@ const phrases = [
   ...voiceCommands.map(([text]) => text),
 ];
 const phrasesPerVoice = phrases.length;
-const script = String.raw`
+function synthetic(samples = phrases) {
+  const script = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $cls=[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
@@ -93,7 +103,7 @@ $awaitStream=$async.MakeGenericMethod($target)
 foreach ($voice in ($cls::AllVoices | Where-Object {$_.Language -like 'ru-*'})){
   $s=$cls::new()
   $s.Voice=$voice
-  foreach ($words in @(${phrases.map((text) => "'" + text.replaceAll("'", "''") + "'").join(",")})){
+  foreach ($words in @(${samples.map((text) => "'" + text.replaceAll("'", "''") + "'").join(",")})){
     $op=$s.SynthesizeTextToStreamAsync($words)
     $task=$awaitStream.Invoke($null,@($op))
     $task.Wait()
@@ -107,7 +117,6 @@ foreach ($voice in ($cls::AllVoices | Where-Object {$_.Language -like 'ru-*'})){
   $s.Dispose()
 }
 `;
-function synthetic() {
   if (process.platform !== "win32")
     throw Error("Windows with an installed Russian voice is required.");
   const output = execFileSync(
@@ -118,8 +127,8 @@ function synthetic() {
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
     {
       encoding: "utf8",
-      maxBuffer: 24 * 1024 * 1024,
-      timeout: 60000,
+      maxBuffer: 96 * 1024 * 1024,
+      timeout: 120000,
       windowsHide: true,
     },
   );
@@ -140,7 +149,7 @@ function synthetic() {
       assert.ok(at >= 36);
       return data.subarray(at + 8, at + 8 + data.readUInt32LE(at + 4));
     });
-  assert.equal(clips.length % phrasesPerVoice, 0);
+  assert.equal(clips.length % samples.length, 0);
   return clips;
 }
 // Google FLEURS ru_ru, id 2668014690611039917, CC BY 4.0, full and excerpt.
@@ -151,12 +160,10 @@ async function checkSample(engine) {
   const { createHash } = require("node:crypto");
   const { selected } = require("../app/gigaam");
   const signal = AbortSignal.timeout(90000);
-  const response = await fetch(
+  const bytes = await speechSample(
     "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/fcdf11ce393741db1bf7a84c9d3b6d74c6684866/samples/ru-short.wav",
-    { signal, redirect: "error" },
+    { signal },
   );
-  assert.ok(response.ok, "Public sample returned " + response.status);
-  const bytes = Buffer.from(await response.arrayBuffer());
   assert.equal(bytes.length, 351404);
   assert.equal(
     createHash("sha256").update(bytes).digest("hex"),
@@ -207,7 +214,12 @@ async function checkSample(engine) {
 }
 async function check() {
   const args = process.argv.slice(2);
-  const folder = args.find((arg) => arg !== "--sample");
+  const full = args.includes("--catalog");
+  if (full && (args.includes("--sample") || process.platform !== "win32"))
+    throw Error(
+      "Use --catalog on Windows with a local Russian speech synthesis voice.",
+    );
+  const folder = args.find((arg) => !["--sample", "--catalog"].includes(arg));
   const engine = new GigaAM(
     resolve(
       folder || "vendor/gigaam/" + require("../app/local-files").target(),
@@ -216,12 +228,20 @@ async function check() {
   assert.ok(engine.available());
   if (args.includes("--sample") || process.platform !== "win32")
     return checkSample(engine);
-  const clips = synthetic();
+  const catalog = new CommandCatalog();
+  const cases =
+    full &&
+    catalog
+      .list({}, true)
+      .map(({ id, voiceExample, title }) => [
+        (voiceExample || title) + ".",
+        id,
+      ]);
+  const clips = synthetic(full ? cases.map(([phrase]) => phrase) : undefined);
   const blocked = () => {
     throw Error("Network disabled");
   };
-  const signal = AbortSignal.timeout(180000);
-  const catalog = new CommandCatalog();
+  const signal = AbortSignal.timeout(full ? 600000 : 180000);
   const aliases = {
     "close.chrome": ["Закончи просмотр"],
     "open.calculator": ["Моя считалка"],
@@ -235,13 +255,22 @@ async function check() {
       const start = Date.now();
       const text = await transcribe(wave(pcm, 16000), blocked, signal, "ru");
       max = Math.max(max, Date.now() - start);
-      const sample = voiceCommands[(index % phrasesPerVoice) - 33];
+      const sample = full
+        ? cases[index % cases.length]
+        : voiceCommands[(index % phrasesPerVoice) - 33];
       if (sample) {
-        const got = commandHelp(text)
-          ? "help"
-          : catalog.match(text, "auto", aliases)?.id;
+        const got = incompleteWindowCommand(text)
+          ? "clarify"
+          : commandHelp(text)
+            ? "help"
+            : catalog.match(text, "auto", full ? undefined : aliases)?.id;
         if (got !== sample[1])
-          mismatches.push({ expected: sample[0], text, got });
+          mismatches.push({
+            phrase: sample[0],
+            expected: sample[1],
+            text,
+            got,
+          });
         continue;
       }
       switch (index % phrasesPerVoice) {
@@ -373,6 +402,17 @@ async function check() {
         }
       }
     }
+    if (full)
+      console.log(
+        "Catalog actions",
+        cases.length,
+        "voices",
+        clips.length / cases.length,
+        "matches",
+        clips.length - mismatches.length,
+        "of",
+        clips.length,
+      );
     assert.deepEqual(mismatches, []);
     console.log(
       "GigaAM v4 E2E-RNN-T passed",

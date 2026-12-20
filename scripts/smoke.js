@@ -370,6 +370,21 @@ app
       await run('sky.invoke("set","language","ru")');
       await run('setUiLanguage("ru-RU")');
       await open("commands");
+      await searchCommands("Ватсап");
+      await check("!!" + commandRow("close.whatsapp"));
+      await run(commandRow("close.whatsapp") + ".click()");
+      await check('page==="commandPhrase"');
+      const hint = '$("settings").querySelector(".ln small")';
+      assert.match(
+        await run(hint + ".innerText"),
+        /Закроется одно окно[\s\S]*Можно сказать «Закрой Ватсап»/,
+      );
+      await check(
+        `((n) => n.clientWidth && n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)(${hint})`,
+      );
+      await shot("ru-voice-hint");
+      await run('$("settings").querySelector(".btn.sec").click()');
+      await check('page==="commands"');
       await searchCommands("закрой хром");
       await check("!!" + commandRow("close.chrome"));
       await searchCommands("хром");

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   CommandCatalog,
   commandHelp,
+  incompleteWindowCommand,
   browserApp,
   phraseKey,
 } = require("../app/command-catalog");
@@ -71,6 +72,89 @@ test("every advertised Russian and English phrase maps to one fixed local action
       assert.ok(!list.some(({ id }) => id.startsWith("screen.")));
   }
 });
+test("every spoken Windows example is a complete, built-in command", () => {
+  const commands = new CommandCatalog("win32");
+  const rows = commands.list({}, true);
+  assert.ok(rows.filter((x) => x.voiceExample).length >= 30);
+  for (const { id, title, voiceExample } of rows) {
+    const text = voiceExample || title;
+    assert.equal(incompleteWindowCommand(text), false, text);
+    assert.equal(commands.match(text, "ru")?.id, id, text);
+    assert.equal(commands.match(text, "auto")?.id, id, text);
+    assert.equal(commands.match("не " + text, "ru"), undefined, text);
+  }
+  for (const platform of ["darwin", "linux"])
+    assert.ok(
+      new CommandCatalog(platform).list({}, true).every((x) => !x.voiceExample),
+    );
+  assert.ok(commands.list({}, false).every((x) => !x.voiceExample));
+  for (const text of [
+    "Закрой окно",
+    "Закрой",
+    "Разверни",
+    "Close the window",
+  ]) {
+    assert.equal(incompleteWindowCommand(text), true);
+    assert.throws(() =>
+      commands.update({}, { id: "open.chrome", phrases: [text] }),
+    );
+  }
+  assert.equal(commands.match("Закрой окно")?.id, "close.active");
+  assert.equal(commands.match("Разверни окно")?.id, "maximize.active");
+});
+
+test("GigaAM app names and local compound forms stay exact", () => {
+  const commands = new CommandCatalog("win32");
+  for (const [phrase, want] of [
+    ["Открой Гугл Хром.", "open.chrome"],
+    ["Открой новое окно Гугл Хром.", "open.chrome-new"],
+    ["Открой папку «Рабочий стол».", "open.desktop"],
+    ['Открой папку "Рабочий стол".', "open.desktop"],
+    ["Открой Слэк.", "open.slack"],
+    ["Закрой Слак.", "close.slack"],
+    ["Переключись на Файерфокс.", "focus.firefox"],
+    ["Восстанови окно Файерфокса", "restore.firefox"],
+    ["Сверни Microsoft Эдж.", "minimize.edge"],
+    ["Разверни Майкрософт Edge.", "maximize.edge"],
+    ["Открой Эксэл.", "open.excel"],
+    ["Закрой Эксел.", "close.excel"],
+    ["Восстанови VS код.", "restore.vscode"],
+    ["Разверни Вижуал Студио Код.", "maximize.vscode"],
+    ["Открой Вишуал Студио Код.", "open.vscode"],
+    ["Разверни Ватсап.", "maximize.whatsapp"],
+    ["Прокрутим вверх", "scroll.up"],
+    ["Прокрутим вниз", "scroll.down"],
+    ["Прокрути страницу вверх.", "scroll.up"],
+    ["Подчеркни выделенные", "text.underline"],
+    ["Масштаб — 100%", "page.reset"],
+  ]) {
+    for (const language of ["auto", "ru"]) {
+      assert.equal(commands.match(phrase, language)?.id, want, phrase);
+      assert.equal(commands.match("не " + phrase, language), undefined);
+      assert.equal(
+        commands.match(phrase + " и закрой окно", language),
+        undefined,
+      );
+    }
+  }
+  for (const text of [
+    "Открой рот",
+    "Закрой рот",
+    "Закрой все окна",
+    "Нажми тап",
+    "Закрой ОРТ",
+    "Открой Пинт",
+    "Открой приложение из интернета",
+    "Открой папку «Рабочий стол» файл",
+    'Открой папку "Калькулятор"',
+    "Открой Слэк --debug",
+    "Прокрутим вверх и нажми",
+  ])
+    assert.equal(commands.match(text, "auto"), undefined, text);
+  assert.equal(commands.match("Разверни")?.id, "maximize.active");
+  assert.equal(commands.match("Открой Эксел", "en"), undefined);
+});
+
 test("local commands handle inflection, tabs, documents, navigation and browser controls", () => {
   const commands = new CommandCatalog("win32");
   for (const [phrase, chord] of [
@@ -110,10 +194,11 @@ test("local commands handle inflection, tabs, documents, navigation and browser 
   assert.equal(commands.match("Новый трек", "auto"), undefined);
   assert.equal(commands.match("Следующий трек", "auto").media, "next");
   assert.equal(commands.match("Покажи номера", "ru").numbers, "show");
-  assert.equal(
-    commands.match("Переключись на 4К монитор", "ru").screen.resolution[0],
-    3840,
-  );
+  for (const size of ["4К", "4 к", "4 k"]) {
+    const text = "Переключись на " + size + " монитор";
+    assert.equal(commands.match(text, "ru").id, "screen.uhd");
+    assert.deepEqual(commands.match(text, "ru").screen, screenCommand(text));
+  }
   assert.equal(commands.match("открой youtube", "ru").site, "youtube");
   for (const name of [
     "chrome.exe",

@@ -1,4 +1,7 @@
 const korean = {
+  "You can also say “{phrase}”.": "“{phrase}”라고 말해도 됩니다.",
+  "Repeat the command with the app name or “current window”.":
+    "앱 이름이나 ‘현재 창’을 포함해 명령을 다시 말해 주세요.",
   "I clicked once. Please check the result on screen.":
     "한 번 클릭했어요. 화면에서 결과를 확인해 주세요.",
   Commands: "명령",
@@ -867,6 +870,9 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "You can also say “{phrase}”.": "也可以说“{phrase}”。",
+  "Repeat the command with the app name or “current window”.":
+    "请在指令中加上应用名称或“当前窗口”，然后重试。",
   "I clicked once. Please check the result on screen.":
     "已单击一次。请在屏幕上检查结果。",
   Commands: "命令",
@@ -1727,6 +1733,9 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "You can also say “{phrase}”.": "也可以說「{phrase}」。",
+  "Repeat the command with the app name or “current window”.":
+    "請在指令中加上應用程式名稱或「目前視窗」，然後再試一次。",
   "I clicked once. Please check the result on screen.":
     "已點按一次。請在螢幕上確認結果。",
   Commands: "指令",
@@ -2587,6 +2596,9 @@ const traditionalChinese = {
 };
 
 const russian = {
+  "You can also say “{phrase}”.": "Можно сказать «{phrase}».",
+  "Repeat the command with the app name or “current window”.":
+    "Повторите команду с названием программы или словами «текущее окно».",
   "I clicked once. Please check the result on screen.":
     "Нажатие выполнено один раз. Проверьте результат на экране.",
   Commands: "Команды",

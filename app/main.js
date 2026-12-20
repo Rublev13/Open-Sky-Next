@@ -105,6 +105,7 @@ const { setOption } = require("./options");
 const {
   CommandCatalog,
   commandHelp,
+  incompleteWindowCommand,
   browserApp,
   appLabel,
   mediaLabels,
@@ -2627,6 +2628,20 @@ function connect(forSpeech = false) {
       if (local && commandHelp(text)) {
         choose("commands");
         return Promise.resolve("");
+      }
+      if (
+        local &&
+        process.platform === "win32" &&
+        incompleteWindowCommand(text)
+      ) {
+        speechHands = undefined;
+        calculatorUntil = 0;
+        windowCommands.clear();
+        numbers.clear();
+        shortcuts.reset();
+        return Promise.resolve(
+          tr("Repeat the command with the app name or “current window”."),
+        );
       }
       const named = local && namedCommand(text);
       const screen = !linux && local && (named?.screen || screenCommand(text));

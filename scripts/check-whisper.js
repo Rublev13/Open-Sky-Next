@@ -8,6 +8,7 @@ const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { WhisperServer, programs } = require("../app/whisper");
 const { packagedFolder } = require("./packaged-folder");
+const { speechSample } = require("./speech-sample");
 const { transcribe, usePackagedWhisper } = require("../app/local-services");
 
 const sample = {
@@ -25,8 +26,7 @@ const folder = packagedFolder(
 );
 
 async function main() {
-  const res = await fetch(sample.url);
-  const data = Buffer.from(await res.arrayBuffer());
+  const data = await speechSample(sample.url);
   assert.equal(createHash("sha256").update(data).digest("hex"), sample.sha256);
   const clip = "data:audio/wav;base64," + data.toString("base64");
   for (const program of programs(process.platform)) {

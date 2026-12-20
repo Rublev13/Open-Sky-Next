@@ -659,7 +659,14 @@ const pages = {
     const rows = prefs.commandList.map((c) => [
       c,
       searchWords(
-        [c.group, c.title, c.alternate, ...c.terms, ...c.phrases].join(" "),
+        [
+          c.group,
+          c.title,
+          c.alternate,
+          c.voiceExample,
+          ...c.terms,
+          ...c.phrases,
+        ].join(" "),
       ),
     ]);
     function render() {
@@ -773,13 +780,18 @@ const pages = {
       area.removeAttribute("aria-invalid");
       save.disabled = false;
     };
+    const example = item.voiceExample
+      ? tr("You can also say “{phrase}”.", { phrase: item.voiceExample })
+      : "";
     const detail = item.id.startsWith("close.")
-      ? tr("Closes one window on the selected screen.")
+      ? [tr("Closes one window on the selected screen."), example]
+          .filter(Boolean)
+          .join(" ")
       : item.scope === "browser"
         ? tr("Select a browser tab first.")
         : item.scope === "document"
           ? tr("Select a document editor first.")
-          : item.alternate;
+          : example || item.alternate;
     return [
       row(item.title, detail, ""),
       h(".lab", null, tr("Up to five phrases, one per line")),

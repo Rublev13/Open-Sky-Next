@@ -200,7 +200,7 @@ const keys = [
     "reset",
     "primary+0",
     "Reset zoom|Actual size",
-    "Сбрось масштаб|Масштаб сто процентов|Верни исходный масштаб|Восстанови масштаб|Обычный масштаб",
+    "Сбрось масштаб|Масштаб сто процентов|Масштаб 100%|Масштаб — 100%|Верни исходный масштаб|Восстанови масштаб|Обычный масштаб",
   ],
   [
     "page",
@@ -295,7 +295,7 @@ const keys = [
     "underline",
     "primary+u",
     "Underline the selection|Underline selected text",
-    "Подчеркни выделенное|Подчеркни текст|Подчеркни выделенный текст",
+    "Подчеркни выделенное|Подчеркни текст|Подчеркни выделенный текст|Подчеркни выделенные",
   ],
   [
     "text",
@@ -435,6 +435,43 @@ const media = [
     "Предыдущий трек|Предыдущая песня|Включи предыдущий трек",
   ],
 ];
+// Explicit alternatives for app names often transcribed in a different
+// alphabet. These are searchable examples of existing commands, never
+// a fuzzy match or an extra personal binding.
+const russianVoice = {
+  "open.spotify": "Открой приложение Spotify",
+  "minimize.spotify": "Сверни, пожалуйста, приложение Spotify",
+  "maximize.spotify": "Разверни приложение Spotify",
+  "restore.spotify": "Восстанови приложение Spotify",
+  "focus.spotify": "Переключись на приложение Spotify",
+  "close.spotify": "Закрой приложение Spotify",
+  "restore.edge": "Восстанови Эдж",
+  "close.edge": "Закрой окно Microsoft Edge",
+  "open.paint": "Открой Пэйнт",
+  "minimize.paint": "Сверни Пэйнт",
+  "close.paint": "Закрой Пэйнт",
+  "open.whatsapp": "Открой Ватсап",
+  "minimize.whatsapp": "Сверни Ватсап",
+  "maximize.whatsapp": "Разверни Ватсап",
+  "restore.whatsapp": "Восстанови Ватсап",
+  "focus.whatsapp": "Переключись на Ватсап",
+  "close.whatsapp": "Закрой Ватсап",
+  "restore.teams": "Восстанови окно Teams",
+  "close.teams": "Закрой Тимс",
+  "minimize.steam": "Сверни Стим",
+  "maximize.steam": "Разверни окно Steam",
+  "open.word": "Открой приложение Ворд",
+  "minimize.word": "Сверни окно Ворда",
+  "maximize.word": "Разверни Ворд",
+  "restore.word": "Восстанови Ворд",
+  "focus.word": "Переключись на Ворд",
+  "close.word": "Закрой окно Ворда",
+  "open.vscode": "Открой приложение Вижуал Студио Код",
+  "minimize.vscode": "Сверни окно Вижуал Студио Код",
+  "maximize.vscode": "Разверни Visual Studio Code",
+  "focus.vscode": "Переключись на окно Вижуал Студио Код",
+  "close.vscode": "Закрой программу VS Code",
+};
 const mediaLabels = new Map(
   media.map(([id, en, ru]) => [id, [en.split("|")[0], ru.split("|")[0]]]),
 );
@@ -449,6 +486,22 @@ const commandHelp = (text) =>
   );
 function phraseKey(text) {
   return spokenRussian(spoken(text.normalize("NFKC"))).replaceAll("ё", "е");
+}
+// GigaAM can leave only “close” or “close window” after losing a
+// program name. A local transcript needs a named or explicit target,
+// such as “close the current window”. Typed shortcuts stay unchanged.
+function incompleteWindowCommand(text) {
+  const key = phraseKey(text)
+    .replace(/[,;:…]+$/u, "")
+    .trim();
+  return (
+    /^(?:open|launch|start|close|minimi[sz]e|maximi[sz]e|restore|switch to|focus)(?: (?:the )?(?:window|app|application|program))?$/.test(
+      key,
+    ) ||
+    /^(?:открой|открыть|запусти|запустить|закрой|закрыть|сверни|свернуть|разверни|развернуть|восстанови|восстановить|переключись на|перейди в|вернись в)(?: (?:окно|приложение|программу))?$/u.test(
+      key,
+    )
+  );
 }
 function entries(platform) {
   const win = platform === "win32",
@@ -492,7 +545,7 @@ function entries(platform) {
         "open.chrome-new",
         group,
         "Open a new Chrome window",
-        "Открой новое окно Хрома|Открой новое окно Google Chrome",
+        "Открой новое окно Хрома|Открой новое окно Google Chrome|Открой новое окно Гугл Хром|Открой новое окно Гугл Хрома",
         { step: { action: "open", text: "new chrome window" } },
       );
     if (win && availability !== "open")
@@ -566,7 +619,17 @@ function entries(platform) {
         "scroll." + direction + (little ? "-little" : ""),
         "page",
         "Scroll " + direction + (little ? " a little" : ""),
-        "Прокрути " + (little ? "немного " : "") + ru,
+        little
+          ? "Прокрути немного " + ru
+          : [
+              "Прокрути",
+              "Прокрутим",
+              "Прокрути страницу",
+              "Пролистай",
+              "Листай",
+            ]
+              .map((verb) => verb + " " + ru)
+              .join("|"),
         { step: { action: "scroll", dy: sign * (little ? 200 : 600) } },
       );
   }
@@ -577,7 +640,12 @@ function entries(platform) {
         "screen." + id,
         "screens",
         phrase,
-        "Переключись на " + ru + " монитор",
+        "Переключись на " +
+          ru +
+          " монитор" +
+          (id === "uhd"
+            ? "|Переключись на 4 к монитор|Переключись на 4 k монитор"
+            : ""),
         { screen: screenCommand(phrase) },
       );
     }
@@ -606,6 +674,7 @@ function reserved(text) {
   return (
     stopPhrase(text) ||
     commandHelp(text) ||
+    incompleteWindowCommand(text) ||
     isWorkflow(text) ||
     /^(?:yes|no|allow|cancel|stop|don't|do not|never|да|нет|отмена|отмени|отмени действие|не|разрешить|разрешаю|разреши|останови|остановись|прекрати|стоп|хватит|откажи|отклонить|type|press|label|record|click|нажми|введи|напиши|напечатай|отправь|удали|запусти команду|открой сайт|закрой все)(?: |$)/u.test(
       text,
@@ -731,6 +800,8 @@ class CommandCatalog {
         group: group[ru ? 1 : 0],
         title: ru ? russian[0] : en[0],
         alternate: ru ? en[0] : russian[0],
+        voiceExample:
+          ru && this.platform === "win32" ? russianVoice[id] : undefined,
         terms: [...en.slice(1), ...russian.slice(1)],
         phrases: [...(phrases[id] || [])],
         scope,
@@ -757,12 +828,23 @@ class CommandCatalog {
         return this.commands.get(
           window.action + "." + (window.app || "active"),
         );
+      // Use the very same closed list for spoken names and titles. This
+      // keeps "Открой Гугл Хром" on the named launch path when the bar
+      // silently receives focus during a transcript.
+      const launch = local(text, language, this.platform);
+      if (launch?.action === "open") {
+        const name =
+          launch.text === "new chrome window" ? "chrome-new" : launch.text;
+        const entry = this.commands.get("open." + name);
+        if (entry?.step?.text === launch.text) return entry;
+      }
     }
   }
 }
 module.exports = {
   CommandCatalog,
   phraseKey,
+  incompleteWindowCommand,
   commandHelp,
   browserApp,
   appLabel,

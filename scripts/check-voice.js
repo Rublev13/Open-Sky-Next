@@ -257,6 +257,25 @@ app
     }
     assert.deepEqual(states, ["minimize", "maximize", "restore"]);
     windowApp = "chrome";
+    // A clipped name must never be treated as an instruction to operate
+    // on that other window. The following full commands must still work.
+    for (const index of [58, 59]) {
+      await say(index);
+      await until(
+        (s) =>
+          s.voice &&
+          s.stop &&
+          !s.busy &&
+          !s.carry &&
+          /Повторите команду/.test(s.reply) &&
+          s.framesUsed === 0,
+      );
+      assert.equal(closedWindows, 0);
+      assert.deepEqual(states, ["minimize", "maximize", "restore"]);
+    }
+    console.log(
+      "Incomplete window commands prompted for a target without input or a pause",
+    );
     await run(
       'sky.invoke("set","commandPhrases",{id:"close.chrome",phrases:["Закончи просмотр"]})',
     );
