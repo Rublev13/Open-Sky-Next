@@ -32,17 +32,14 @@ const shared = [
   "-DGGML_OPENMP=OFF",
   "-DGGML_CCACHE=OFF",
 ];
-const mac = [
-  "-DCMAKE_OSX_ARCHITECTURES=" + (arch === "x64" ? "x86_64" : arch),
-  "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
-];
-// On Intel, initializing Metal alone can take a minute before Qwen gets
-// to read its first tensor. Keep the existing Apple Silicon and Whisper
-// acceleration paths. Intel Qwen still uses the system Accelerate framework.
-function macOptions(target) {
+// Metal initialization on hosted Intel Macs can consume a full startup
+// window before either model answers. Compile Whisper and llama.cpp with
+// the system CPU backend there. Apple Silicon keeps embedded Metal.
+function macOptions(arch) {
   return [
-    ...mac,
-    ...(target === "llama-server" && arch === "x64"
+    "-DCMAKE_OSX_ARCHITECTURES=" + (arch === "x64" ? "x86_64" : arch),
+    "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
+    ...(arch === "x64"
       ? ["-DGGML_METAL=OFF", "-DGGML_ACCELERATE=ON"]
       : ["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"]),
   ];
@@ -62,7 +59,7 @@ function compile({ name, source, target, flags, builds, output }) {
     ...(platform === "win32"
       ? windows
       : platform === "darwin"
-        ? macOptions(target)
+        ? macOptions(arch)
         : []),
     "-DOPENSKY_TARGET=" + target,
     "-DCMAKE_PROJECT_INCLUDE=" + join(recipe, "parent.cmake"),
@@ -133,4 +130,4 @@ function folder(name) {
   fs.mkdirSync(output, { recursive: true });
   return output;
 }
-module.exports = { compile, folder, digest, os, platform };
+module.exports = { compile, folder, digest, macOptions, os, platform };

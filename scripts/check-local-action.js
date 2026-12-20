@@ -146,10 +146,22 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
     done: response.resolve,
     error: (message) => response.reject(Error(message)),
   });
-  // A cold CPU run includes starting the packaged server, intent routing,
-  // locating the button and verifying it. Each production deadline still
-  // applies separately to its own call.
-  const seconds = desktop ? 480 : 100;
+  // The standalone CPU check makes three independent requests (intent,
+  // target and result). Keep reporting slow runs at the old 100s mark,
+  // but let LocalVision enforce its 120s deadline on each request. The
+  // packaged check also has a separate server startup deadline.
+  const cpu = !fixture && mode === "ollama";
+  const seconds = desktop ? 480 : cpu ? 360 : 100;
+  const slow = cpu
+    ? setTimeout(() => {
+        const stage = actions.length
+          ? "result"
+          : seen.size
+            ? "target"
+            : "intent";
+        report("Slow CPU run: still waiting for " + stage + " after 100s");
+      }, 100000)
+    : null;
   const timer = setTimeout(
     () =>
       response.reject(Error("No completed model turn in " + seconds + "s.")),
@@ -188,6 +200,7 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
       "and finished on the changed frame.",
     );
   } finally {
+    clearTimeout(slow);
     clearTimeout(timer);
     client.close();
     server?.close();

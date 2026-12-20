@@ -39,6 +39,9 @@ jobs:
       - name: Verify the frame after a bounded model scroll on X11
         if: runner.os == 'Linux'
         run: xvfb-run -a node scripts/start.js scripts/check-model-scroll.js
+      - name: Check pointer drift during a pending answer on a disposable desktop
+        if: runner.os != 'Linux'
+        run: node scripts/start.js scripts/check-waiting-pointer.js --hosted
       - name: Fetch and start the pinned native Codex connector without signing in
         if: runner.os != 'Linux'
         run: node scripts/check-connector.js

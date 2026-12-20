@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       local_model:
-        description: Check GigaAM and the pinned Qwen3-VL weights on each released desktop
+        description: Check GigaAM, Whisper and the pinned Qwen3-VL weights on each released desktop
         required: false
         default: false
         type: boolean
@@ -111,7 +111,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Check packaged GigaAM on public audio and Qwen3-VL on two synthetic frames
+      - name: Check packaged GigaAM and Whisper on public audio and Qwen3-VL on two synthetic frames
         if: inputs.local_model
         shell: bash
         env:
@@ -140,6 +140,7 @@ jobs:
           esac
           test -f "$resources/app.asar"
           node scripts/check-gigaam.js "$resources/gigaam" --sample
+          node scripts/check-whisper.js "$resources/whisper"
           "${run[@]}" node scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
       - name: Launch AppImage via FUSE or the installed Debian package on X11
         if: runner.os == 'Linux'

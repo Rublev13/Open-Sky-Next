@@ -36,8 +36,15 @@ async function main() {
     try {
       const { signal } = new AbortController();
       let start = performance.now();
+      console.log(
+        program,
+        "checking startup and warmup within",
+        server.timeout,
+        "ms",
+      );
       const url = await server.start();
       const startup = Math.round(performance.now() - start);
+      console.log(program, "ready after warmup in", startup, "ms");
       // Anything that doesn't know the address must not reach the server.
       const root = new URL("/", url);
       for (const name of ["health", "inference", "load"])
