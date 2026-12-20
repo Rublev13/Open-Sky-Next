@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7"><strong>Скачать 0.9.7</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8"><strong>Скачать 0.9.8</strong></a> &nbsp;·&nbsp;
   <a href="docs/command-reference.md">Все команды</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Что исправлено</a> &nbsp;·&nbsp;
   <a href="docs/verification.md">Проверки</a> &nbsp;·&nbsp;
@@ -15,10 +15,12 @@
 
 <p align="center">
   <a href="https://github.com/Rublev13/Open-Sky-Next/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Rublev13/Open-Sky-Next/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/Rublev13/Open-Sky-Next/actions/runs/50581321795"><img alt="Сборка установщиков" src="https://github.com/Rublev13/Open-Sky-Next/actions/workflows/desktop-installers.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Rublev13/Open-Sky-Next/actions/runs/50587769593"><img alt="Сборка установщиков" src="https://github.com/Rublev13/Open-Sky-Next/actions/workflows/desktop-installers.yml/badge.svg?branch=main"></a>
 </p>
 
 **Open Sky Next** умеет открывать программы, переключать окна, работать с вкладками и выполнять ваши собственные голосовые команды. Скажите «Открой Google Chrome», затем «Сверни Google Chrome» или «Закрой Google Chrome». Базовые действия в Windows выполняются прямо на компьютере. Модель можно подключить для задач, где нужно понять вопрос, прочитать экран или найти кнопку.
+
+**В 0.9.8** исправили прокрутку длинных страниц. Если Windows видит кнопку, но не умеет нажать её через системный интерфейс, Open Sky Next проверит активное окно и нажмёт кнопку мышью один раз. После просьбы «нажми один раз» ChatGPT может проверить результат по новому кадру без лишних движений курсора. [История изменений](CHANGELOG.md) · [Проверка 125 обращений OpenSky](docs/next-issues.md)
 
 <a id="download"></a>
 
@@ -26,16 +28,16 @@
 
 | Система | Установка | Без установки |
 | --- | --- | --- |
-| **Windows x64** | [Установщик EXE](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-win-x64-Setup.exe) | [ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-win-x64.zip) |
-| **macOS · Apple Silicon** | [DMG · arm64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-mac-arm64.dmg) | — |
-| **macOS · Intel** | [DMG · x64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-mac-x64.dmg) | — |
-| **Linux x64** | [DEB · Ubuntu / Debian](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-amd64.deb) | [AppImage](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-x64.AppImage) · [tar.gz](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-x64.tar.gz) |
+| **Windows x64** | [Установщик EXE](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-win-x64-Setup.exe) | [ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-win-x64.zip) |
+| **macOS · Apple Silicon** | [DMG · arm64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-mac-arm64.dmg) | — |
+| **macOS · Intel** | [DMG · x64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-mac-x64.dmg) | — |
+| **Linux x64** | [DEB · Ubuntu / Debian](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-amd64.deb) | [AppImage](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-x64.AppImage) · [tar.gz](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-x64.tar.gz) |
 
-[Все файлы 0.9.7](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) · [SHA256SUMS](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/SHA256SUMS) · [Контрольные суммы в исходниках](docs/checksums/v0.9.7.txt) · [Инструкция для Linux](docs/linux.md)
+[Все файлы 0.9.8](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8) · [SHA256SUMS](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/SHA256SUMS) · [Контрольные суммы в исходниках](docs/checksums/v0.9.8.txt) · [Инструкция для Linux](docs/linux.md)
 
 - **Windows.** Запустите EXE для установки в профиль пользователя. Если выбрали ZIP, распакуйте весь архив в новую папку и запустите `Open Sky Next.exe`. Настройки и загруженные модели находятся в `%APPDATA%\Open Sky Next`.
 - **macOS.** Выберите DMG для своего процессора. Откройте образ и перенесите приложение в «Программы». Разрешения на микрофон, запись экрана и универсальный доступ нужны для соответствующих функций.
-- **Linux.** В Ubuntu или Debian откройте терминал в каталоге загрузок и выполните `sudo apt install ./Open-Sky-Next-0.9.7-linux-amd64.deb`. Запускайте `open-sky-next` от обычного пользователя. Для X11 понадобится `xdotool`. Для Wayland см. [поддерживаемые среды](docs/linux.md#gnome-on-wayland).
+- **Linux.** В Ubuntu или Debian откройте терминал в каталоге загрузок и выполните `sudo apt install ./Open-Sky-Next-0.9.8-linux-amd64.deb`. Запускайте `open-sky-next` от обычного пользователя. Для X11 понадобится `xdotool`. Для Wayland см. [поддерживаемые среды](docs/linux.md#gnome-on-wayland).
 
 > [!IMPORTANT]
 > У Windows-сборок нет подписи издателя. На macOS используется локальная подпись ad hoc без Developer ID и нотариализации Apple. Linux-пакеты распространяются отдельно от подписанных репозиториев дистрибутивов. Оставьте защиту ОС включённой. Если политика компьютера блокирует такой пакет, дождитесь подписанного выпуска. [Безопасность и данные](SECURITY.md)
@@ -43,12 +45,12 @@
 <details>
 <summary><strong>Как проверить загрузку и обновить предыдущую версию</strong></summary>
 
-Для каждого файла в [релизе](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) есть соседний файл с расширением `.sha256`. Скачайте его в ту же папку, откройте в ней терминал и используйте пример для своего пакета. Для другой архитектуры или ZIP замените имя файла.
+Для каждого файла в [релизе](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8) есть соседний файл с расширением `.sha256`. Скачайте его в ту же папку, откройте в ней терминал и используйте пример для своего пакета. Для другой архитектуры или ZIP замените имя файла.
 
 **Windows PowerShell**
 
 ```powershell
-$file = 'Open-Sky-Next-0.9.7-win-x64-Setup.exe'
+$file = 'Open-Sky-Next-0.9.8-win-x64-Setup.exe'
 $expected = (Get-Content -LiteralPath "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 не совпадает. Не запускайте файл.'
@@ -59,13 +61,13 @@ if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
 **macOS**
 
 ```sh
-shasum -a 256 -c Open-Sky-Next-0.9.7-mac-arm64.dmg.sha256
+shasum -a 256 -c Open-Sky-Next-0.9.8-mac-arm64.dmg.sha256
 ```
 
 **Linux**
 
 ```sh
-sha256sum --check Open-Sky-Next-0.9.7-linux-amd64.deb.sha256
+sha256sum --check Open-Sky-Next-0.9.8-linux-amd64.deb.sha256
 ```
 
 При несовпадении суммы не открывайте пакет. Совпадение подтверждает целостность файла. Для проверки издателя нужна цифровая подпись.
@@ -149,6 +151,7 @@ sha256sum --check Open-Sky-Next-0.9.7-linux-amd64.deb.sha256
 | Модель есть в списке, но не видит экран | Проверьте, что загружена версия со зрением. Укажите адрес сервера и модель явно. Попробуйте [инструкции для LM Studio и Ollama](docs/local.md) и подключитесь заново. |
 | Не удалось определить нужное окно | Проверьте выбранный монитор. Перенесите окно целиком на этот экран. Если открыто несколько окон одной программы, активируйте нужное. |
 | После голосовой команды появился другой текст | В **Настройки → Голос → Проверить микрофон** посмотрите, как распознаётся фраза. Попробуйте более различимое название и добавьте его в **Мои фразы**. |
+| После прокрутки модель сразу пытается нажать кнопку | Попросите прокрутить страницу отдельно. Если модель неверно указала длину прокрутки вместе с кликом, приложение отклонит весь набор действий. |
 | Команда не дала видимого результата | Проверьте, нет ли диалога сохранения или запроса разрешений. При неясном результате клиент не отправляет ввод повторно. |
 | После включения компьютера тишина | Запуск в области уведомлений не активирует микрофон. Откройте панель и проверьте индикатор голосового режима. |
 | Внешний клиент запрашивает доступ | Сверьте путь к мосту, имя приложения и экран по [инструкции MCP](docs/clients.md). Для каждой операции нужен новый снимок и отдельное подтверждение. |

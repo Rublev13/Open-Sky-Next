@@ -1,12 +1,15 @@
 # Security and privacy
 
-## Open Sky Next 0.9.7
+## Open Sky Next 0.9.8
 
 For a sensitive report about this fork, use private reporting on the [fork security page](https://github.com/Rublev13/Open-Sky-Next/security) when available. Otherwise request a private contact from the fork maintainer without disclosing details in public. Include the version, desktop setup, steps with synthetic data and likely impact in the private report only. Never include credentials, recordings or private screenshots. Revoke exposed keys at the provider.
 
-The [download page](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) provides SHA-256 checksums. They detect changes to the downloaded bytes and do not authenticate the publisher. Windows builds have no Authenticode signature. The macOS application has an ad hoc signature and lacks Apple notarization and Developer ID certification. Linux packages are standalone files outside a signed distribution repository. Keep system protections enabled. If your device requires a trusted signature, wait for a signed release. Updates are manual. The fork uses its own GitHub feed and user data directory. The inherited distribution notes below describe upstream releases.
+The [download page](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8) provides SHA-256 checksums. They detect changes to the downloaded bytes and do not authenticate the publisher. Windows builds have no Authenticode signature. The macOS application has an ad hoc signature and lacks Apple notarization and Developer ID certification. Linux packages are standalone files outside a signed distribution repository. Keep system protections enabled. If your device requires a trusted signature, wait for a signed release. Updates are manual. The fork uses its own GitHub feed and user data directory. The inherited distribution notes below describe upstream releases.
 
 ### Commands, personal phrases and screen sharing
+
+- When a user explicitly requests one click, Open Sky Next can report a color measured near that point in the already shared image. The measurement describes pixels only. With ChatGPT the client can temporarily keep the most recent changed frame for that single-click turn. If the model tries to move the pointer to inspect the result, the client can send the same image once more while refusing that movement. The check takes no additional screenshot and discards this reference on use, completion or cancellation.
+- Some Windows buttons have no programmatic click action. Only a verified target in the foreground can use the pointer fallback. A named or background activation cannot switch to a physical click. An uncertain activation never triggers a second click.
 
 - The catalog uses fixed actions for each platform. Your extra phrases are stored in the local preferences file as plain text in `commandPhrases`. Avoid sensitive words. Clear the entry and save to remove a binding. The panel validates the selected command, length and conflicts again in the main process. It never uses the phrase as a shell command. A model reply or text found on a screen cannot create a binding.
 - Matching typed commands and final local transcripts run without a new model request. Unmatched text can reach your configured provider. Live connections may already be sending audio and images. A nearby speaker, a recording or a recognition error could issue a command. Keep the bar in sight and stop listening before playing untrusted audio.

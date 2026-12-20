@@ -1,6 +1,6 @@
 # Run Open Sky Next locally
 
-[Русская инструкция](../README.md#как-подключить-модель) · [Проверка моделей в 0.9.7](verification.md) · [Голосовые и текстовые команды](command-reference.md)
+[Русская инструкция](../README.md#как-подключить-модель) · [Проверка моделей в 0.9.8](verification.md) · [Голосовые и текстовые команды](command-reference.md)
 
 On Windows x64, the local speech options include GigaAM v4 E2E-RNN-T and Whisper. GigaAM is the default for local recognition in Russian. macOS includes Whisper. Linux needs a separate speech service for local voice. A plain text request is enough to test the connection and the command catalog.
 

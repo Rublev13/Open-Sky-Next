@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Control your desktop by voice or text</strong><br>
-  <a href="https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7">Download 0.9.7</a> ·
+  <a href="https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8">Download 0.9.8</a> ·
   <a href="docs/command-reference.md">Command reference</a> ·
   <a href="docs/local.md">Local models</a> ·
   <a href="README.md">Русский</a>
@@ -10,23 +10,25 @@
 
 **Open Sky Next** handles common desktop requests directly. Try **Open Calculator**, **Open Google Chrome** or **Open Downloads**. Connect a vision model for tasks that need an image or a question answered. Start with a blank window, select a screen and keep the stop control within reach.
 
+**New in 0.9.8** · Long scroll requests from a model stay within the allowed range. A foreground Windows button that lacks the usual automation action can receive one verified click. A request to move the pointer after a single click is refused while the model checks the result. A focus change or uncertain activation stops the attempt. [Test results](docs/verification.md) · [125 upstream reports](docs/next-issues.md)
+
 ## Get the app
 
 | System | Install | Portable |
 | --- | --- | --- |
-| **Windows x64** | [Setup EXE](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-win-x64-Setup.exe) | [ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-win-x64.zip) |
-| **macOS · Apple Silicon** | [DMG · arm64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-mac-arm64.dmg) | — |
-| **macOS · Intel** | [DMG · x64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-mac-x64.dmg) | — |
-| **Linux x64** | [DEB · Ubuntu / Debian](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-amd64.deb) | [AppImage](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-x64.AppImage) · [tar.gz](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.7/Open-Sky-Next-0.9.7-linux-x64.tar.gz) |
+| **Windows x64** | [Setup EXE](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-win-x64-Setup.exe) | [ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-win-x64.zip) |
+| **macOS · Apple Silicon** | [DMG · arm64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-mac-arm64.dmg) | — |
+| **macOS · Intel** | [DMG · x64](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-mac-x64.dmg) | — |
+| **Linux x64** | [DEB · Ubuntu / Debian](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-amd64.deb) | [AppImage](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-x64.AppImage) · [tar.gz](https://github.com/Rublev13/Open-Sky-Next/releases/download/v0.9.8/Open-Sky-Next-0.9.8-linux-x64.tar.gz) |
 
-Download the matching `.sha256` file from the [release](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) or check your download against the [tagged SHA-256 list](docs/checksums/v0.9.7.txt). Run `Get-FileHash -Algorithm SHA256 .\Open-Sky-Next-0.9.7-win-x64-Setup.exe` on Windows, `shasum -a 256` on macOS or `sha256sum` on Linux with the path to your package. Compare the entire hash. If it differs, do not open the file.
+Download the matching `.sha256` file from the [release](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8) or check your download against the [tagged SHA-256 list](docs/checksums/v0.9.8.txt). Run `Get-FileHash -Algorithm SHA256 .\Open-Sky-Next-0.9.8-win-x64-Setup.exe` on Windows, `shasum -a 256` on macOS or `sha256sum` on Linux with the path to your package. Compare the entire hash. If it differs, do not open the file.
 
 > [!IMPORTANT]
 > This release has no Windows publisher certificate. The Mac app is ad hoc signed, without Apple notarization or Developer ID. The Linux files are outside distribution repositories. Keep OS protections enabled. If your device requires a trusted signature, wait for a signed release. SHA-256 checks file integrity. See [security and privacy](SECURITY.md).
 
 - **Windows x64** · Run Setup or extract the entire ZIP into a new directory and open `Open Sky Next.exe`. User data is stored in `%APPDATA%\Open Sky Next`.
 - **Mac** · Choose the DMG for your processor and move Open Sky Next to Applications. Grant microphone, screen recording and Accessibility permissions for the features you need.
-- **Linux x64** · From your download directory run `sudo apt install ./Open-Sky-Next-0.9.7-linux-amd64.deb` on Ubuntu or Debian. Launch `open-sky-next` as an ordinary user. See [Linux and Wayland](docs/linux.md) for AppImage, tar.gz, desktop tools and limitations.
+- **Linux x64** · From your download directory run `sudo apt install ./Open-Sky-Next-0.9.8-linux-amd64.deb` on Ubuntu or Debian. Launch `open-sky-next` as an ordinary user. See [Linux and Wayland](docs/linux.md) for AppImage, tar.gz, desktop tools and limitations.
 
 Updates are manual. Quit the old version via the tray or menu before replacing the package. Update any external client configuration if the installation path changes.
 
@@ -61,6 +63,6 @@ In **Settings → Your AI → Switch**, keep a known working connection until th
 
 ## Development and credits
 
-Use Node.js 24 and npm. See [Contributing](CONTRIBUTING.md) for setup, tests and packaging. The [installer workflow](https://github.com/Rublev13/Open-Sky-Next/actions/runs/50581321795) runs on native hosts. [Report an issue](https://github.com/Rublev13/Open-Sky-Next/issues/new/choose) using sample data only.
+Use Node.js 24 and npm. See [Contributing](CONTRIBUTING.md) for setup, tests and packaging. The [installer workflow](https://github.com/Rublev13/Open-Sky-Next/actions/runs/50587769593) runs on native hosts. [Report an issue](https://github.com/Rublev13/Open-Sky-Next/issues/new/choose) using sample data only.
 
 [Ilya Rublev · @Rublev13](https://github.com/Rublev13) maintains this fork with [Codex](https://openai.com/codex/) as an AI development assistant. Built on [OpenSky 0.9.4](https://github.com/saadkamal/opensky/tree/84115c51439e8a81d809c53bdbe83d024b00e413) by Saad Kamal and the original contributors. [Contributors](CONTRIBUTORS.md) · [MIT license](LICENSE) · [Changelog in Russian](CHANGELOG.md)

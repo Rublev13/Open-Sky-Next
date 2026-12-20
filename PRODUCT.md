@@ -1,6 +1,6 @@
 # Open Sky Next product guide
 
-This guide retains the OpenSky 0.9.4 design reference and screenshots. The Open Sky Next notes below describe changes through 0.9.6. See the [fork README](README.md) for downloads and the [test report](docs/next-issues.md) for verification limits. The Windows preview has a separate profile and manual updates. Original release instructions and signatures apply only to upstream builds.
+This guide retains the OpenSky 0.9.4 design reference and screenshots. The Open Sky Next notes below describe changes through 0.9.8. See the [fork README](README.md) for downloads and the [test report](docs/next-issues.md) for verification limits. The Windows preview has a separate profile and manual updates. Original release instructions and signatures apply only to upstream builds.
 
 Everything Opensky does, in one place: what each feature is for, how it behaves, the rules it has to follow, what it looks like, where it works and which files make it happen.
 
@@ -455,6 +455,8 @@ On a Mac and on Windows, voice works as soon as you install Opensky. A speech pr
 **Code and tests.** [audio.js](app/audio.js) reads the microphone, [speech.js](app/speech.js) notices where a sentence starts and ends, and [whisper.js](app/whisper.js) runs the speech program. [local-services.js](app/local-services.js) talks to it. Tests: [whisper](test/whisper.test.js), [early transcription](test/early-transcription.test.js), [local services](test/local-services.test.js).
 
 ## Built-in commands
+
+**Open Sky Next 0.9.8** limits a single model scroll to 3,000 units in either direction, or 1,500 in the strict local format. It rejects a plan with an invalid scroll and another input before execution. On Windows, if a known foreground button exposes no `InvokePattern`, the client can use one pointer click after rechecking the window, focus and pixels. A background window, changed target or uncertain activation cannot trigger that fallback.
 
 **Open Sky Next 0.9.7** adds a searchable Commands page and a personal phrase editor. Say “Show commands” or “Покажи команды”, or choose **Settings → Commands**. Pick a row, enter up to five short phrases on separate lines, then choose Save. Searching includes the Russian and English names and your saved phrases. The list depends on the platform. An app still needs to be installed.
 

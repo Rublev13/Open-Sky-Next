@@ -2,7 +2,7 @@
 
 # Local desktop commands
 
-**[Справочник Open Sky Next 0.9.7](command-reference.md)** содержит примеры на русском и английском языках и отдельные колонки для Windows, macOS и Linux. Для своих фраз выберите **Настройки → Команды**. Ниже сохранена справка по дополнительным текстовым командам исходного OpenSky.
+**[Справочник Open Sky Next 0.9.8](command-reference.md)** содержит примеры на русском и английском языках и отдельные колонки для Windows, macOS и Linux. Для своих фраз выберите **Настройки → Команды**. Ниже сохранена справка по дополнительным текстовым командам исходного OpenSky.
 
 For a first test, type `label Hello` in the bar and press Enter. A label appears for a few seconds. You can do this without an account, API key or installed model.
 

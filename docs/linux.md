@@ -1,6 +1,6 @@
 # Linux and Omarchy
 
-**[Open Sky Next 0.9.7 for Linux x64](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7)** · [Полный список команд](command-reference.md) · [Модели и голос](../README.md#как-подключить-модель)
+**[Open Sky Next 0.9.8 for Linux x64](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8)** · [Полный список команд](command-reference.md) · [Модели и голос](../README.md#как-подключить-модель)
 
 На Ubuntu и Debian начните с DEB. Для первого теста введите команду текстом. В Linux-сборках нет встроенных серверов Qwen, Whisper и GigaAM. Для локальной модели укажите совместимый сервер, например LM Studio или Ollama. Для голосового ввода настройте [сервер Whisper](local.md#add-voice-with-whisper) или используйте совместимое подключение с обработкой звука. Поддержка управления зависит от среды рабочего стола.
 
@@ -27,7 +27,7 @@ For the tray icon, your desktop needs a status notifier host. To save an API key
 
 ## 2. Install Open Sky Next
 
-Get [one Linux package and SHA256SUMS](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) in the same folder. In a terminal there, verify that the exact file you selected shows `OK`.
+Get [one Linux package and SHA256SUMS](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.8) in the same folder. In a terminal there, verify that the exact file you selected shows `OK`.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -38,7 +38,7 @@ Update manually by downloading and verifying the new package. Quit Open Sky Next
 ### DEB for Ubuntu or Debian
 
 ```sh
-sudo apt install ./Open-Sky-Next-0.9.7-linux-amd64.deb
+sudo apt install ./Open-Sky-Next-0.9.8-linux-amd64.deb
 open-sky-next
 ```
 
@@ -47,8 +47,8 @@ The package adds a desktop launcher. Only the package manager needs administrato
 ### AppImage
 
 ```sh
-chmod +x Open-Sky-Next-0.9.7-linux-x64.AppImage
-./Open-Sky-Next-0.9.7-linux-x64.AppImage
+chmod +x Open-Sky-Next-0.9.8-linux-x64.AppImage
+./Open-Sky-Next-0.9.8-linux-x64.AppImage
 ```
 
 The runtime no longer depends on a system installation of libfuse2. If the filesystem cannot be mounted, use the DEB or tar.gz package. If your system restricts unprivileged user namespaces and the application reports a sandbox error, use the DEB and check the system policy with your administrator. Use the absolute path to the AppImage in place of `open-sky-next` in any shortcuts.
@@ -56,8 +56,8 @@ The runtime no longer depends on a system installation of libfuse2. If the files
 ### Portable tar.gz
 
 ```sh
-tar -xzf Open-Sky-Next-0.9.7-linux-x64.tar.gz
-./Open-Sky-Next-0.9.7-linux-x64/open-sky-next
+tar -xzf Open-Sky-Next-0.9.8-linux-x64.tar.gz
+./Open-Sky-Next-0.9.8-linux-x64/open-sky-next
 ```
 
 Extract to a fresh directory. Keep the executable and its resources together. Use the absolute path to the executable for shortcuts. For a build from source, see [Сборка и тестирование](../README.md#сборка-и-тестирование).
@@ -128,7 +128,7 @@ For a desktop launcher that works while Open Sky Next is closed, save `~/.local/
 Type=Application
 Name=Open Sky Next
 Comment=Control your desktop by voice or text
-Exec=/home/you/Applications/Open-Sky-Next-0.9.7-linux-x64.AppImage
+Exec=/home/you/Applications/Open-Sky-Next-0.9.8-linux-x64.AppImage
 Icon=open-sky-next
 Terminal=false
 ```
