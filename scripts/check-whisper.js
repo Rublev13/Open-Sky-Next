@@ -56,13 +56,29 @@ async function main() {
       console.log(
         `${program} started in ${startup} ms and transcribed 11 s in ${elapsed} ms`,
       );
+      // Exercise restart after the helper stops without closing the app.
+      // A standalone SIGTERM can leave the native HTTP listener draining
+      // on Linux. The packaged app also closes the parent pipe on shutdown.
       const child = server.child;
+      console.log(program, "checking restart after termination");
       child.kill();
-      while (server.url) await delay(20);
+      if (!(await stopped(child))) {
+        console.warn(program, "still running after SIGTERM, closing stdin");
+        child.stdin.end();
+        await requireExit(child, "closing the input pipe");
+      }
+      assert.equal(server.url, null);
+      assert.equal(server.child, null);
       assert.match(await transcribe(clip, fetch, signal, "en"), /ask not/i);
       assert.notEqual(server.child.pid, child.pid);
+      console.log(program, "transcribed again after a restart");
     } finally {
+      const running = server.child;
       server.close();
+      if (running) {
+        await requireExit(running, "closing the app");
+        console.log(program, "exited on normal close");
+      }
     }
   }
   console.log("A stopped server restarts on the next request");
@@ -84,6 +100,21 @@ async function main() {
     await delay(50);
   }
   console.log("The server exits when Opensky is force quit");
+}
+async function stopped(child) {
+  const end = performance.now() + 5000;
+  while (child.exitCode === null && child.signalCode === null) {
+    if (performance.now() >= end) return false;
+    await delay(20);
+  }
+  return true;
+}
+async function requireExit(child, step) {
+  if (await stopped(child)) return;
+  // Only clean up the child process launched by this check. A timeout is
+  // still a failure, even if the emergency cleanup succeeds.
+  child.kill("SIGKILL");
+  throw Error("The speech server did not exit after " + step + ".");
 }
 function alive(pid) {
   try {
