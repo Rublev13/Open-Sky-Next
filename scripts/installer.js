@@ -110,8 +110,37 @@ function checkMac([dmg], temp) {
     const executable = file(bundle, "Contents", "MacOS", productName);
     fs.accessSync(executable, fs.constants.X_OK);
     const arch = process.arch === "x64" ? "x86_64" : "arm64";
-    run("lipo", ["-verify_arch", arch, executable]);
+    // Darwin lipo treats every argument after -verify_arch as another
+    // architecture. Read the actual machine list for each shipped binary.
+    for (const binary of [
+      executable,
+      file(bundle, "Contents/Resources/llama/llama-server"),
+      file(bundle, "Contents/Resources/whisper/whisper-server"),
+    ]) {
+      const machines = run("lipo", ["-archs", binary], root, true)
+        .trim()
+        .split(/\s+/);
+      assert.ok(machines.includes(arch), binary + " missing " + arch);
+    }
     run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", bundle]);
+    const entitlements = run(
+      "codesign",
+      ["--display", "--entitlements", "-", "--xml", bundle],
+      root,
+      true,
+    );
+    for (const key of [
+      "com.apple.security.cs.disable-library-validation",
+      "com.apple.security.device.audio-input",
+      "com.apple.security.cs.allow-jit",
+    ]) {
+      assert.ok(
+        entitlements
+          .replace(/\s+/g, "")
+          .includes("<key>" + key + "</key><true/>"),
+        "Missing ad hoc entitlement " + key,
+      );
+    }
     assert.equal(
       run(
         "plutil",

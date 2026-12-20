@@ -1,16 +1,23 @@
 # Security and privacy
 
-## Open Sky Next 0.9.6 preview
+## Open Sky Next 0.9.7
 
 For a sensitive report about this fork, use private reporting on the [fork security page](https://github.com/Rublev13/Open-Sky-Next/security) when available. Otherwise request a private contact from the fork maintainer without disclosing details in public. Include the version, desktop setup, steps with synthetic data and likely impact in the private report only. Never include credentials, recordings or private screenshots. Revoke exposed keys at the provider.
 
-The [Windows ZIP](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.6) is unsigned. The SHA-256 file lets you compare the downloaded bytes against the release. It does not authenticate the publisher. Keep operating system protections enabled. Updates are manual. The fork uses its own GitHub release feed and user data directory. Signing, packaging and distribution statements about the original project below apply to its own releases.
+The [download page](https://github.com/Rublev13/Open-Sky-Next/releases/tag/v0.9.7) provides SHA-256 checksums. They detect changes to the downloaded bytes and do not authenticate the publisher. Windows builds have no Authenticode signature. The macOS application has an ad hoc signature and lacks Apple notarization and Developer ID certification. Linux packages are standalone files outside a signed distribution repository. Keep system protections enabled. If your device requires a trusted signature, wait for a signed release. Updates are manual. The fork uses its own GitHub feed and user data directory. The inherited distribution notes below describe upstream releases.
+
+### Commands, personal phrases and screen sharing
+
+- The catalog uses fixed actions for each platform. Your extra phrases are stored in the local preferences file as plain text in `commandPhrases`. Avoid sensitive words. Clear the entry and save to remove a binding. The panel validates the selected command, length and conflicts again in the main process. It never uses the phrase as a shell command. A model reply or text found on a screen cannot create a binding.
+- Matching typed commands and final local transcripts run without a new model request. Unmatched text can reach your configured provider. Live connections may already be sending audio and images. A nearby speaker, a recording or a recognition error could issue a command. Keep the bar in sight and stop listening before playing untrusted audio.
+- Closing a named window on Windows checks the display, process and handle. The app requests a normal close once. A browser window can contain multiple tabs. A save question remains yours to answer. Use review of every action if you want to confirm close requests and media keys. The local help page stops microphone capture while you edit phrases. Returning can resume an automatic local session on Windows. Stop or hiding the bar revokes that request.
+- Between requests Gemini Live can keep up to two scaled frames and JPEG encodings in renderer memory. Reuse requires the same dimensions and an exact comparison of every pixel. Active observation, clicks and crops bypass this cache. Ending capture drops the references. This optimization adds no new network destination or file.
 
 Local discovery checks the LM Studio and Ollama loopback endpoints. It can query /api/tags and /api/show for local model capability information when no usable Ollama instance is running. No saved key, screenshot or voice data is included in these checks. A connection test can send a synthetic red and blue image to the selected server. During ordinary use requests and screen content go to the selected provider. A local proxy may itself call a cloud provider. The optional local model download contacts Hugging Face.
 
 Anthropic API keys use the existing protected credential storage. The main process checks model access on api.anthropic.com and uses the provider’s Chat Completions endpoint for requests. Credentials for [Claude Code and Gemini CLI](docs/clients.md) stay under the control of those clients. The Node launcher uses stdio and a child process IPC channel. It opens no network listener. The MCP instance uses a separate profile, prompts before sending each screenshot and requires a fresh frame plus separate approval for every proposed action. Accept only expected prompts from a trusted local client. The client can forward a screenshot to its provider.
 
-### Windows voice and input in 0.9.6
+### Windows voice and input
 
 - GigaAM runs locally on Windows x64. The parent sends PCM samples through private pipes. The worker has no HTTP endpoint. The bundled engine and model are selected by language and voice settings. Raw microphone recordings are not written to disk by this feature. When a cloud provider is selected, recognized words and requested screen content can still reach it. Direct audio connections, including Gemini Live, use a different path.
 - A visible, enabled voice session can stay open after a failed action. A conflicting click, typing or uncertain effect cancels the unsafe step. Never rely on silence to turn off the microphone. Stop, Escape or hiding the bar ends listening. Automatic listening can be disabled. Optional Gemini playback cancels on interruption or review and disables spoken approval.

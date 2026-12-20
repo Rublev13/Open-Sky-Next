@@ -21,7 +21,11 @@ function loadBar(options = {}) {
       textContent: "",
       children,
       dataset: {},
-      style: {},
+      style: {
+        setProperty(name, value) {
+          this[name] = value;
+        },
+      },
       offsetHeight: 42,
       offsetWidth: 80,
       scrollTop: 0,
@@ -180,19 +184,21 @@ function loadBar(options = {}) {
 
 test("settings and replies use the new work area even before Chromium refreshes screen.availHeight", () => {
   const bar = loadBar();
-  assert.equal(bar.get("settings").style.maxHeight, "834px");
+  const room = () => bar.get("bar").style["--settings-room"];
+  assert.equal(room(), "876px");
   bar.ui("room", 320);
-  assert.equal(bar.get("settings").style.maxHeight, "254px");
+  assert.equal(room(), "296px");
   assert.equal(bar.get("sheet").style.maxHeight, "254px");
   bar.get("bar").classList.toggle("paged", true);
   bar.ui("room", 320);
-  assert.equal(bar.get("settings").style.maxHeight, "296px");
+  assert.equal(room(), "296px");
   bar.ui("room", 1040);
-  assert.equal(bar.get("settings").style.maxHeight, "1016px");
+  assert.equal(room(), "1016px");
   assert.equal(bar.get("sheet").style.maxHeight, "974px");
   bar.get("bar").classList.toggle("paged", false);
   bar.ui("room", 1040);
-  assert.equal(bar.get("settings").style.maxHeight, "974px");
+  assert.equal(room(), "1016px");
+  assert.equal(bar.get("settings").style.maxHeight, undefined);
 });
 test("returning from model selection starts one visible local session only when permitted", async (t) => {
   for (const reason of [

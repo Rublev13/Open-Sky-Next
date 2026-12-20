@@ -1,5 +1,6 @@
 /* The bar and the sheet that opens below it. See design/COMPONENTS.md. */
 #bar {
+  --command-height: 42px;
   border-radius: var(--radius-sheet);
   margin: 0 auto;
   overflow: hidden;
@@ -10,7 +11,7 @@
   align-items: center;
   display: flex;
   gap: 9px;
-  height: 42px;
+  height: var(--command-height);
   padding: 0 6px 0 7px;
 }
 #command img {
@@ -88,7 +89,13 @@
   padding: 4px 16px 16px;
 }
 #settings {
+  /* Size the scroll area in the same style pass that shows the command
+     bar, before focus or Back can clamp the previous scroll position. */
+  max-height: calc(var(--settings-room) - var(--command-height));
   padding-bottom: 8px;
+}
+.paged #settings {
+  max-height: var(--settings-room);
 }
 #settings.command-page:not([hidden]) {
   display: flex;

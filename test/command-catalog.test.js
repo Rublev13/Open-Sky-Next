@@ -9,6 +9,15 @@ const {
 const { validate, local } = require("../app/commands");
 const { windowCommand } = require("../app/window-command");
 const { screenCommand } = require("../app/screen-command");
+const { reference, existing } = require("../scripts/command-reference");
+
+test("the public platform table matches the Windows, macOS and Linux catalogs", () => {
+  assert.equal(
+    existing(),
+    reference(),
+    "Run node scripts/command-reference.js",
+  );
+});
 
 test("every advertised Russian and English phrase maps to one fixed local action", () => {
   for (const platform of ["win32", "darwin", "linux"]) {

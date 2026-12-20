@@ -423,12 +423,29 @@ app
       30000,
     );
     assert.equal(await run("micCount"), 2);
+    // Help is a local command. Release the microphone while editing, then
+    // resume only the already running automatic local session on return.
+    const beforeHelp = await run("framesUsed");
+    await say(49);
+    await until((s) => !s.voice && !s.stop && !s.busy);
+    assert.ok(
+      await run(
+        'page === "commands" && !stream && !context && !$("settings").hidden',
+      ),
+    );
+    await run("closeSettings();0");
+    await until((s) => s.voice && s.stop && s.audioReady && !s.busy);
+    assert.equal(await run("framesUsed"), beforeHelp);
+    assert.equal(await run("micCount"), 3);
+    console.log(
+      "Voice help released audio during editing and listened again on return",
+    );
     await say(6);
     await until((s) => !s.voice && !s.busy && !s.stop && !s.carry);
     assert.equal(await run("!stream && !context && !display"), true);
     await run('input.value="8*7";$("command").requestSubmit();0');
     await until((s) => !s.voice && !s.busy && /8 × 7 = 56/.test(s.reply));
-    assert.equal(await run("micCount"), 2);
+    assert.equal(await run("micCount"), 3);
     if (provider === "here") {
       const before = await run("framesUsed");
       await run(

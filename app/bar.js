@@ -64,7 +64,6 @@ function resize(width, height) {
 function fit() {
   const width = wantedWidth();
   panel.style.width = width + "px";
-  fitSettings();
   const height = panel.offsetHeight;
   if (!height) return;
   resize(Math.max(width, size.width), Math.max(height, size.height));
@@ -73,22 +72,13 @@ function fit() {
 }
 new ResizeObserver(fit).observe(panel);
 // Long pages scroll inside the sheet, so the bar stays in reach.
-let room;
-function fitSettings() {
-  // Only nested pages hide the command bar. The main page must fit
-  // below it even when the work area shrinks before Chromium resizes.
-  const command = panel.classList.contains("paged") ? 0 : 42;
-  const height = room - command + "px";
-  const style = $("settings").style;
-  if (style.maxHeight !== height) style.maxHeight = height;
-}
 function setRoom(height) {
   // The main process fits the window in DIPs. Chromium can still report
   // the old display for a frame when crossing a monitor boundary.
   const available =
     Number.isFinite(height) && height > 0 ? height : screen.availHeight || 800;
-  room = Math.max(84, available - 24);
-  fitSettings();
+  const room = Math.max(84, available - 24);
+  panel.style.setProperty("--settings-room", room + "px");
   $("sheet").style.maxHeight = room - 42 + "px";
 }
 setRoom();
@@ -359,6 +349,7 @@ $("gear").onblur = () => {
 };
 function releaseDisplay() {
   displayVersion++;
+  idleVideo = null;
   if (recorder?.state === "recording") recorder.stop();
   display?.getTracks().forEach((t) => t.stop());
   display = null;
@@ -647,6 +638,7 @@ function capture() {
   return opening;
 }
 const frameCanvas = document.createElement("canvas");
+let idleVideo = null;
 async function media(kind, arg, fresh = false) {
   if (fresh) {
     // Bind every GNOME recording to a new verified source. Leave the voice
@@ -659,7 +651,10 @@ async function media(kind, arg, fresh = false) {
       if (current === displayVersion) releaseDisplay();
     }
   }
+  const generation = displayVersion;
   await capture();
+  if (generation !== displayVersion) throw Error("Cancelled");
+  if (kind !== "idleVideo") idleVideo = null;
   if (kind === "record") {
     const parts = [];
     const blob = await new Promise((resolve, reject) => {
@@ -694,6 +689,7 @@ async function media(kind, arg, fresh = false) {
     c.width,
     c.height,
   );
+  if (kind === "idleVideo") return (idleVideo ??= new LiveFrame()).encode(c);
   return kind === "crop" ? c.toDataURL() : c.toDataURL("image/jpeg", 0.78);
 }
 function record(seconds) {

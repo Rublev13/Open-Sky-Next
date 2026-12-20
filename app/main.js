@@ -1221,11 +1221,26 @@ function choose(id) {
   if (id === "show") return open();
   // Settings has boxes to type in, such as for a key. While Opensky listens,
   // the bar would give the keyboard back to another app at the first sound.
-  if ((id === "settings" || id === "commands") && voice) stop();
+  const resumeCommands =
+    id === "commands" &&
+    process.platform === "win32" &&
+    ((continuous() && live.speech.recognize) || typedVoice?.submitted) &&
+    !hearsDirectly() &&
+    listensOnOpen(config, { voiceHere: true, direct: false });
+  if (((id === "settings" || id === "commands") && voice) || resumeCommands)
+    stop();
   show({ listen: false });
   if (id === "listen") ui("listen");
   if (id === "settings") ui("open", "main");
-  if (id === "commands") ui("open", "commands");
+  if (id === "commands") {
+    ui("open", "commands");
+    // Keep Settings quiet. Reuse the one-use return token for a previously
+    // listening local bar. Stop, hiding and provider changes revoke it.
+    if (resumeCommands) {
+      afterChoice = { id: ++resumeSequence, epoch };
+      offerListening();
+    }
+  }
 }
 // Opening the bar starts listening. Coming back to one that was only out of
 // the way, or opening it for something else, doesn't.
@@ -2577,7 +2592,11 @@ function connect(forSpeech = false) {
       // A picture from a moment ago comes with the counts from back then.
       const { frame, hands } = (background !== true && guard.takeFrame()) || {
         hands: guard.hands(),
-        frame: await media("frame"),
+        frame: await media(
+          Client === Gemini && background === true && !working && !busy
+            ? "idleVideo"
+            : "frame",
+        ),
       };
       if (token === epoch && (background !== true || working))
         guard.saw(frame, hands);

@@ -110,6 +110,7 @@ async function shortcutPage(platform = "win32") {
     addEventListener() {},
     replaceChildren() {},
     focus() {},
+    getBoundingClientRect: () => ({ top: 0, bottom: 42 }),
     querySelector: () => node,
     classList: { toggle() {}, remove() {} },
   };

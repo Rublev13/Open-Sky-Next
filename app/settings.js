@@ -1030,7 +1030,14 @@ function go(next) {
   if (next === "commands")
     settings.querySelector(".command-list").scrollTop = commandTop;
   settings.scrollTop = opener ? (positions.get(next) ?? 0) : 0;
-  if (opener) return opener.focus();
+  if (opener) {
+    opener.focus({ preventScroll: true });
+    const box = opener.getBoundingClientRect();
+    const view = settings.getBoundingClientRect();
+    if (box.top < view.top - 1 || box.bottom > view.bottom + 1)
+      opener.scrollIntoView({ block: "nearest" });
+    return;
+  }
   // Start at the search field or the title, so Tab reaches the controls next.
   if (next === "commandPhrase") settings.querySelector("textarea").focus();
   else if (next !== "main")

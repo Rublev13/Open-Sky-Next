@@ -407,7 +407,7 @@ app
         ["workArea"],
       );
       await check(
-        '$("settings").style.maxHeight === "254px" && $("sheet").style.maxHeight === "254px"',
+        'getComputedStyle($("settings")).maxHeight === "254px" && $("sheet").style.maxHeight === "254px"',
       );
       // The window grows before the panel's width transition finishes.
       // Until then a caption can wrap onto a second line. Measure both
@@ -424,6 +424,9 @@ app
           width: innerWidth,
           height: innerHeight,
           panel: panel.offsetHeight,
+          limit: getComputedStyle(el).maxHeight,
+          available: getComputedStyle(panel).getPropertyValue("--settings-room"),
+          paged: panel.classList.contains("paged"),
           hidden: el.hidden,
           scrollHeight: el.scrollHeight,
           clientHeight: el.clientHeight,
@@ -443,7 +446,7 @@ app
       const top = await run('$("settings").scrollTop');
       await run(row("More") + ".click()");
       await check(
-        '$("settings").style.maxHeight === "296px" && panel.offsetHeight <= 297',
+        'getComputedStyle($("settings")).maxHeight === "296px" && panel.offsetHeight <= 297',
       );
       await run(row("Instructions") + ".click()");
       await run('$("settings").querySelector(".head button").click()');
@@ -453,6 +456,17 @@ app
       );
       assert(await run("document.activeElement === " + row("More")));
       const restored = await shortPage();
+      assert.equal(restored.limit, "254px", JSON.stringify(restored));
+      assert.equal(
+        restored.clientHeight,
+        short.clientHeight,
+        JSON.stringify(restored),
+      );
+      assert(
+        restored.panel <= restored.height + 1 &&
+          restored.last <= restored.height + 1,
+        JSON.stringify(restored),
+      );
       assert.equal(
         restored.scrollTop,
         top,
@@ -460,7 +474,7 @@ app
       );
       await open("language");
       await check(
-        '$("settings").style.maxHeight === "296px" && innerHeight + 1 >= panel.offsetHeight',
+        'getComputedStyle($("settings")).maxHeight === "296px" && innerHeight + 1 >= panel.offsetHeight',
       );
       await run('$("settings").scrollTop = $("settings").scrollHeight');
       const languages = await shortPage();
@@ -487,7 +501,7 @@ app
       screen.getDisplayMatching = matchDisplay;
       screen.emit("display-metrics-changed", {}, display, ["workArea"]);
       await check(
-        '$("settings").style.maxHeight !== "296px" && $("sheet").style.maxHeight !== "254px"',
+        'getComputedStyle($("settings")).maxHeight !== "296px" && $("sheet").style.maxHeight !== "254px"',
       );
     }
     console.log("Every settings page fits the bar and names its buttons");
@@ -1305,17 +1319,34 @@ app
       return canvas.captureStream(24)
     }
     const frame=await media('frame')
+    const idle=await media('idleVideo')
+    let same=true
+    for(let i=0;i<5;i++) {
+      const current=await media('idleVideo')
+      if(current!==frameCanvas.toDataURL('image/jpeg',0.78)) same=false
+    }
+    const reused=!!idleVideo?.stable && idle.startsWith("data:image/jpeg")
+    const active=await media('frame')
+    const separate=idleVideo===null && active===frameCanvas.toDataURL('image/jpeg',0.78)
+    await media("idleVideo")
+    releaseDisplay()
+    const cleared=idleVideo===null && !frameCanvas.width
     const crop=await media('crop',{x:0,y:0,w:500,h:500})
     const previousTrack=display.getVideoTracks()[0], voiceVersion=version
     const data=await media('record',1,true)
     const isolated = previousTrack.readyState==='ended' && !display && !opening
     releaseDisplay()
-    return [frame.slice(0,15),crop.slice(0,14),data.byteLength, isolated && version===voiceVersion]
+    return [frame.slice(0,15),crop.slice(0,14),data.byteLength, isolated && version===voiceVersion, same, reused, separate, cleared]
   })()`);
     bar.showInactive();
     assert.equal(proof[0], "data:image/jpeg");
     assert.equal(proof[1], "data:image/png");
     assert(proof[2] > 100);
+    assert.deepEqual(
+      proof.slice(4),
+      [true, true, true, true],
+      "Idle video must match JPEG, bypass the cache during requests and clear it at Stop",
+    );
     assert.equal(
       proof[3],
       true,
