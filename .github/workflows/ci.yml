@@ -40,6 +40,21 @@ jobs:
           npm_config_cache: ${{ runner.temp }}/npm-audit
           npm_config_maxsockets: ${{ runner.os == 'Windows' && '1' || '15' }}
         run: npm run audit:deps
+      - name: Enable the GNOME activity and keyboard layout tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y --no-install-recommends python3-gi gir1.2-gst-plugins-base-1.0 libxkbcommon0 xkb-data
+          /usr/bin/python3 - <<'PY'
+          import ctypes
+          import gi
+          gi.require_version('Gst', '1.0')
+          gi.require_version('GstVideo', '1.0')
+          from gi.repository import GstVideo
+          ctypes.CDLL('libxkbcommon.so.0')
+          PY
       - run: npm run check
       - name: Exercise Electron on a virtual X11 desktop
         if: runner.os == 'Linux'
@@ -58,8 +73,10 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            macOS) folder=(dist/mac*/Opensky.app/Contents/Resources/whisper) ;;
+            macOS) folder=(dist/mac*/"Open Sky Next.app"/Contents/Resources/whisper) ;;
             Windows) folder=(dist/win-unpacked/resources/whisper) ;;
           esac
+          test "${#folder[@]}" = 1
+          test -d "${folder[0]}"
           npm run test:whisper -- "${folder[0]}"
           npm run test:llama -- "$(dirname "${folder[0]}")/llama"
