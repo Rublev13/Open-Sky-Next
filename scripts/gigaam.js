@@ -1,4 +1,4 @@
-// Build the 64-bit Windows speech helper from pinned source. No dynamic
+// Build the desktop speech helper from pinned source. No dynamic
 // compute plugins, HTTP listener, pip or system Visual C++ runtime.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,6 +6,7 @@ const { execFileSync } = require("node:child_process");
 const { availableParallelism, tmpdir } = require("node:os");
 const { digest, folder } = require("./native-build");
 const { program, model, digest: weights } = require("../app/gigaam");
+const { bundlesGiga, target, speechProgram } = require("../app/local-files");
 
 const revision = "fcdf11ce393741db1bf7a84c9d3b6d74c6684866"; // transcribe.cpp 0.6.0
 const license = "GigaAM-LICENSE.txt";
@@ -37,7 +38,8 @@ const checksums = {
 const files = [program, ...Object.keys(checksums)];
 const matches = (file, hash) =>
   fs.existsSync(file) && digest(fs.readFileSync(file)) === hash;
-function checkFiles(dir, expected = checksums) {
+function checkFiles(dir, expected = checksums, platform = process.platform) {
+  const program = speechProgram(platform);
   const found = fs.readdirSync(dir);
   const extra = found.find(
     (name) => name !== program && !Object.hasOwn(expected, name),
@@ -66,7 +68,9 @@ async function download(dir, name, url) {
 }
 
 async function main() {
-  if (process.platform !== "win32" || process.arch !== "x64") return;
+  if (!bundlesGiga()) return;
+  const windows = process.platform === "win32";
+  const mac = process.platform === "darwin";
   const dir = folder("gigaam");
   await download(
     dir,
@@ -80,11 +84,12 @@ async function main() {
     "https://huggingface.co/ai-sage/GigaAM-v4/resolve/180301a192bb45bc2b2ca122e0d4aab24ffe7a96/LICENSE",
   );
   const native = path.resolve(__dirname, "../native");
-  const stamp = path.join(dir, "..", "gigaam-x64.build");
+  const stamp = path.join(dir, "..", "gigaam-" + target() + ".build");
   const output = path.join(dir, program);
   const id = digest(
     [
       __filename,
+      require.resolve("../app/local-files"),
       path.join(native, "gigaam.cpp"),
       path.join(native, "gigaam.cmake"),
     ]
@@ -130,16 +135,29 @@ async function main() {
       "source",
       "-B",
       "build",
-      "-A",
-      "x64",
-      "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
-      "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+      ...(windows
+        ? [
+            "-A",
+            "x64",
+            "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+          ]
+        : ["-DCMAKE_BUILD_TYPE=Release"]),
+      ...(mac
+        ? [
+            "-DCMAKE_OSX_ARCHITECTURES=" +
+              (process.arch === "x64" ? "x86_64" : "arm64"),
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
+          ]
+        : []),
       "-DCMAKE_PROJECT_transcribe_INCLUDE=" + path.join(native, "gigaam.cmake"),
       "-DTRANSCRIBE_BUILD_TESTS=OFF",
       "-DTRANSCRIBE_BUILD_EXAMPLES=OFF",
       "-DTRANSCRIBE_BUILD_TOOLS=OFF",
       "-DTRANSCRIBE_BUILD_SHARED=OFF",
-      "-DTRANSCRIBE_X86_CONSERVATIVE=ON",
+      "-DTRANSCRIBE_METAL=OFF",
+      "-DTRANSCRIBE_GGML_BACKEND_DL=OFF",
+      ...(process.arch === "x64" ? ["-DTRANSCRIBE_X86_CONSERVATIVE=ON"] : []),
       "-DTRANSCRIBE_INSTALL=OFF",
       "-DGGML_NATIVE=OFF",
       "-DGGML_CCACHE=OFF",
@@ -157,15 +175,22 @@ async function main() {
       "--parallel",
       String(Math.min(8, availableParallelism())),
     ]);
-    const built = path.join(work, "build/bin/Release", program);
+    const built = path.join(
+      work,
+      "build/bin",
+      windows ? "Release" : "",
+      program,
+    );
     const data = fs.readFileSync(built);
     if (
+      windows &&
       /\b(?:msvcp|vcruntime|vcomp|libomp)\d+[\w.]*\.dll/i.test(
         data.toString("latin1"),
       )
     )
       throw Error("Expected a static GigaAM runtime.");
     fs.copyFileSync(built, output);
+    if (!windows) fs.chmodSync(output, 0o755);
     checkFiles(dir);
     fs.writeFileSync(stamp, id + digest(data));
   } finally {

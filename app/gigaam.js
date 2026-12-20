@@ -7,7 +7,7 @@ const path = require("node:path");
 const model = "gigaam-v4-e2e-rnnt-Q8_0.gguf";
 const digest =
   "debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29";
-const program = "gigaam.exe";
+const program = require("./local-files").speechProgram();
 const stopped = "GigaAM stopped. Check the local speech files and try again.";
 const failed = "GigaAM could not recognize the audio.";
 function supports(language) {

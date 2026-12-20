@@ -1,7 +1,7 @@
 {
   "name": "open-sky-next",
   "productName": "Open Sky Next",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "private": true,
   "description": "Control your desktop by voice or text",
   "author": "Open Sky Next contributors, Saad Kamal and Opensky contributors",
@@ -29,7 +29,7 @@
     "design": "node scripts/design.js",
     "design:screens": "node scripts/start.js scripts/design-screens.js",
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Open-Sky-Next-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
+    "dist:linux": "npm run servers && electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Open-Sky-Next-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
     "test:codex": "node scripts/check-codex-tool.js",
     "test:voice": "node scripts/start.js scripts/check-voice.js",
@@ -64,6 +64,19 @@
     "mac": {
       "extraResources": [
         {
+          "from": "vendor/gigaam/mac-${arch}",
+          "to": "gigaam",
+          "filter": [
+            "gigaam",
+            "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+            "GigaAM-LICENSE.txt",
+            "transcribe-LICENSE.txt",
+            "ggml-LICENSE.txt",
+            "miniz-LICENSE.txt",
+            "silero-vad-LICENSE.txt"
+          ]
+        },
+        {
           "from": "vendor/whisper/mac-${arch}",
           "to": "whisper",
           "filter": [
@@ -89,7 +102,7 @@
       "entitlements": "packaging/entitlements.mac.plist",
       "entitlementsInherit": "packaging/entitlements.mac.plist",
       "signIgnore": [
-        "\\.(pak|bin|dat|car|asar|icns)$"
+        "\\.(pak|bin|gguf|dat|car|asar|icns)$"
       ],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Open Sky Next listens while voice control is active."
@@ -179,7 +192,37 @@
       ],
       "extraResources": [
         "packaging/omarchy/opensky.lua",
-        "assets/icon.png"
+        "assets/icon.png",
+        {
+          "from": "vendor/gigaam/linux-${arch}",
+          "to": "gigaam",
+          "filter": [
+            "gigaam",
+            "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+            "GigaAM-LICENSE.txt",
+            "transcribe-LICENSE.txt",
+            "ggml-LICENSE.txt",
+            "miniz-LICENSE.txt",
+            "silero-vad-LICENSE.txt"
+          ]
+        },
+        {
+          "from": "vendor/whisper/linux-${arch}",
+          "to": "whisper",
+          "filter": [
+            "whisper-server",
+            "ggml-base-q5_1.bin",
+            "LICENSE"
+          ]
+        },
+        {
+          "from": "vendor/llama/linux-${arch}",
+          "to": "llama",
+          "filter": [
+            "llama-server",
+            "LICENSE"
+          ]
+        }
       ]
     },
     "deb": {

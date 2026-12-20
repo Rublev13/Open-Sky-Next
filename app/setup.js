@@ -205,7 +205,7 @@ const screens = {
         copy(
           tr("Voice needs one more step"),
           tr(
-            "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.",
+            "This setup needs a local speech server. Follow the guide to connect one, or type for now.",
           ),
         ),
         foot(
@@ -522,7 +522,7 @@ const screens = {
         );
         if (!state.supported) {
           $("sub").textContent = tr(
-            "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.",
+            "This build lacks the local model server. Install a desktop package or connect Ollama.",
           );
           next.textContent = tr("Choose another way");
           next.onclick = () => go("ai");

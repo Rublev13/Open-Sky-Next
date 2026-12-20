@@ -3,6 +3,7 @@ const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { verifySources } = require("./verify-sources");
 const { verifyPrograms } = require("./verify-programs");
+const { bundlesGiga, speechProgram, target } = require("../app/local-files");
 module.exports = async ({
   appOutDir,
   electronPlatformName,
@@ -48,6 +49,7 @@ module.exports = async ({
     throw Error("The Mac app needs the Dock and Finder icons.");
   for (const file of [
     "/app/gigaam.js",
+    "/app/local-files.js",
     "/app/local-gateway.js",
     "/app/controls/landmarks.js",
     "/app/window-command.js",
@@ -90,18 +92,24 @@ module.exports = async ({
       throw Error(
         "The GNOME desktop portal helper must be available to Python.",
       );
-    return;
   }
   // Voice must work on a computer with nothing else installed.
   verifyPrograms(root, electronPlatformName);
-  if (electronPlatformName === "win32" && cpu === "x64") {
+  if (bundlesGiga(electronPlatformName, cpu)) {
     const dir = join(root, "gigaam");
-    require("./gigaam").checkFiles(dir);
+    const program = speechProgram(electronPlatformName);
+    require("./gigaam").checkFiles(dir, undefined, electronPlatformName);
     const { readFileSync } = require("node:fs");
-    const built = join(packager.projectDir, "vendor/gigaam/win-x64/gigaam.exe");
-    if (!readFileSync(join(dir, "gigaam.exe")).equals(readFileSync(built)))
+    const built = join(
+      packager.projectDir,
+      "vendor/gigaam",
+      target(electronPlatformName, cpu),
+      program,
+    );
+    if (!readFileSync(join(dir, program)).equals(readFileSync(built)))
       throw Error("Packaged GigaAM helper differs from the local build.");
   }
+  if (electronPlatformName === "linux") return;
   const name = "koffi-" + electronPlatformName + "-" + cpu;
   if (
     !existsSync(

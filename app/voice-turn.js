@@ -66,4 +66,14 @@ function listeningNote(reason, language, fallback) {
         : "I couldn't finish that request.");
   return note + (ru ? " Слушаю следующую команду." : " I'm listening.");
 }
-module.exports = { stopPhrase, listeningNote };
+// This only governs recovery inside an existing voice session. Opening a
+// microphone and returning from Settings require separate permission checks.
+function keepsSession(speech, provider, platform = process.platform) {
+  return (
+    !!speech &&
+    (typeof speech.recognize === "function" ||
+      (platform === "win32" && provider === "chatgpt"))
+  );
+}
+
+module.exports = { stopPhrase, listeningNote, keepsSession };

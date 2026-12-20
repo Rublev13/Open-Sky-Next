@@ -20,7 +20,7 @@ const folder = packagedFolder(
     path.join(
       __dirname,
       "../vendor/whisper",
-      (process.platform === "win32" ? "win" : "mac") + "-" + process.arch,
+      require("../app/local-files").target(),
     ),
 );
 

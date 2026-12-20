@@ -1,10 +1,12 @@
-// Windows x64, transcribe.cpp 0.6.0. No sockets, file recordings or CLI
+// transcribe.cpp 0.6.0. No sockets, file recordings or CLI
 // arguments. The parent owns both pipes. One session processes clips in order.
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <fcntl.h>
 #include <io.h>
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
@@ -20,10 +22,12 @@ static bool reply(uint32_t size, const char* text = nullptr) {
 }
 
 int main() {
+#ifdef _WIN32
     if (_setmode(_fileno(stdin), _O_BINARY) < 0 ||
         _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
     // Both ggml and transcribe are linked statically. No plugin search.
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)) return 2;
+#endif
     if (strcmp(transcribe_version(), TRANSCRIBE_VERSION) != 0) return 5;
     transcribe_backend_init_params backend;
     transcribe_backend_init_params_init(&backend);

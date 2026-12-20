@@ -143,11 +143,79 @@ function synthetic() {
   assert.equal(clips.length % phrasesPerVoice, 0);
   return clips;
 }
+// Google FLEURS ru_ru, id 2668014690611039917, CC BY 4.0, full and excerpt.
+// https://huggingface.co/datasets/google/fleurs
+// https://creativecommons.org/licenses/by/4.0/
+// Fetch the public clip only for this opt-in test. No mic or user recordings.
+async function checkSample(engine) {
+  const { createHash } = require("node:crypto");
+  const { selected } = require("../app/gigaam");
+  const signal = AbortSignal.timeout(90000);
+  const response = await fetch(
+    "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/fcdf11ce393741db1bf7a84c9d3b6d74c6684866/samples/ru-short.wav",
+    { signal, redirect: "error" },
+  );
+  assert.ok(response.ok, "Public sample returned " + response.status);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.length, 351404);
+  assert.equal(
+    createHash("sha256").update(bytes).digest("hex"),
+    "9c3842abea451bf1254572400e885f7db89677ec0d350057da88c3401c257959",
+  );
+  const rejectNetwork = () => {
+    throw Error("Recognition must use GigaAM over the local pipes");
+  };
+  usePackagedWhisper(null, (language) =>
+    selected({}, language, "ru") ? engine : null,
+  );
+  try {
+    const start = Date.now();
+    await ready("whisper", rejectNetwork, signal, "ru");
+    const text = await transcribe(
+      "data:audio/wav;base64," + bytes.toString("base64"),
+      rejectNetwork,
+      signal,
+      "ru",
+    );
+    assert.match(text, /не следует просить брать на себя обязательства/iu);
+    assert.match(text, /ответственности и возможностей/iu);
+    // The first 1.5 s of the same CC BY 4.0 clip are a temporary alias.
+    // Verify recognition and routing twice. No command is executed.
+    const short = wave(bytes.subarray(44, 44 + 48000), 16000);
+    const aliases = { "open.calculator": ["Он добавил"] };
+    const catalog = new CommandCatalog();
+    for (let i = 0; i < 2; i++) {
+      const phrase = await transcribe(short, rejectNetwork, signal, "ru");
+      assert.equal(catalog.match(phrase, "ru", {})?.id, undefined);
+      assert.deepEqual(catalog.match(phrase, "ru", aliases)?.step, {
+        action: "open",
+        text: "calculator",
+      });
+    }
+    console.log(
+      "The spoken alias matched twice and had no effect when removed.",
+    );
+    console.log(
+      "GigaAM v4 E2E-RNN-T recognized the Russian FLEURS sample and two clips in",
+      Date.now() - start,
+      "ms using the packaged CPU helper.",
+    );
+  } finally {
+    engine.close();
+    usePackagedWhisper(null);
+  }
+}
 async function check() {
+  const args = process.argv.slice(2);
+  const folder = args.find((arg) => arg !== "--sample");
   const engine = new GigaAM(
-    resolve(process.argv[2] || "vendor/gigaam/win-x64"),
+    resolve(
+      folder || "vendor/gigaam/" + require("../app/local-files").target(),
+    ),
   );
   assert.ok(engine.available());
+  if (args.includes("--sample") || process.platform !== "win32")
+    return checkSample(engine);
   const clips = synthetic();
   const blocked = () => {
     throw Error("Network disabled");

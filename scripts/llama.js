@@ -20,7 +20,7 @@ const off = [
   "LLAMA_OPENSSL",
   "LLAMA_SUBPROCESS",
 ];
-if (!os) console.log("The local model runs on macOS and Windows only.");
+if (!os) console.log("No local model build for this platform.");
 else
   try {
     compile({

@@ -10,7 +10,7 @@ const project = join(__dirname, "..");
 const recipe = join(project, "packaging", "servers");
 const { platform, arch } = process;
 // These match electron-builder's ${os} and ${arch}.
-const os = { darwin: "mac", win32: "win" }[platform];
+const os = require("../app/local-files").system(platform);
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 function run(program, args, cwd) {
   const { status, error } = spawnSync(program, args, {
@@ -19,7 +19,7 @@ function run(program, args, cwd) {
   });
   if (error?.code === "ENOENT")
     throw Error(
-      `${program} is required to build Opensky's servers. Install Git, CMake and a C++ toolchain (Xcode Command Line Tools or Visual Studio Build Tools).`,
+      `${program} is required to build Opensky's servers. Install Git, CMake and a C++ toolchain (Xcode Command Line Tools, Visual Studio Build Tools or build-essential).`,
     );
   if (error) throw error;
   if (status) throw Error(`${program} exited with ${status}.`);
@@ -35,9 +35,18 @@ const shared = [
 const mac = [
   "-DCMAKE_OSX_ARCHITECTURES=" + (arch === "x64" ? "x86_64" : arch),
   "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
-  "-DGGML_METAL=ON",
-  "-DGGML_METAL_EMBED_LIBRARY=ON",
 ];
+// On Intel, initializing Metal alone can take a minute before Qwen gets
+// to read its first tensor. Keep the existing Apple Silicon and Whisper
+// acceleration paths. Intel Qwen still uses the system Accelerate framework.
+function macOptions(target) {
+  return [
+    ...mac,
+    ...(target === "llama-server" && arch === "x64"
+      ? ["-DGGML_METAL=OFF", "-DGGML_ACCELERATE=ON"]
+      : ["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"]),
+  ];
+}
 // A clean Windows install has no Visual C++ runtime, so link it in.
 const windows = [
   "-A",
@@ -50,7 +59,11 @@ const windows = [
 function compile({ name, source, target, flags, builds, output }) {
   const options = [
     ...shared,
-    ...(platform === "win32" ? windows : mac),
+    ...(platform === "win32"
+      ? windows
+      : platform === "darwin"
+        ? macOptions(target)
+        : []),
     "-DOPENSKY_TARGET=" + target,
     "-DCMAKE_PROJECT_INCLUDE=" + join(recipe, "parent.cmake"),
     ...flags,

@@ -2,7 +2,7 @@
 // decoder and rectangle measurements as the application, in a fresh profile.
 const { app } = require("electron");
 const { spawn } = require("node:child_process");
-const { mkdtempSync } = require("node:fs");
+const { mkdtempSync, rmSync } = require("node:fs");
 const { createInterface } = require("node:readline");
 const { availableParallelism, tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -10,11 +10,11 @@ const { checkButton } = require("./check-local-action");
 
 // Distinguish the startup deadline from the three completion deadlines.
 // Never log the full server output. It includes a private route and paths.
-function observe(extra = []) {
+function observe() {
   return {
     spawn(program, args, options) {
       const start = Date.now();
-      const child = spawn(program, [...args, ...extra], {
+      const child = spawn(program, args, {
         ...options,
         env: { ...process.env, LLAMA_ARG_LOG_VERBOSITY: "4" },
         stdio: ["pipe", "ignore", "pipe"],
@@ -44,39 +44,36 @@ function observe(extra = []) {
 }
 
 async function check(folder, programs) {
-  const request = ["here", folder, programs];
-  const intel = process.platform === "darwin" && process.arch === "x64";
   console.log("CPUs available:", availableParallelism());
+  await checkButton(["here", folder, programs], undefined, observe());
+}
+
+async function downloadAndCheck(programs) {
+  const { OnDevice, total } = require("../app/on-device");
+  const assert = require("node:assert/strict");
+  const folder = mkdtempSync(join(tmpdir(), "osn-weights-"));
+  const device = new OnDevice({ programs, folder });
   try {
-    await checkButton(request, undefined, observe());
-  } catch (error) {
-    // When the Intel VM misses its cold start deadline, collect a comparison
-    // with warmup disabled. A diagnostic never passes a failed test.
-    if (intel && /aborted due to timeout/.test(error.message)) {
-      console.error("Cold start timed out. Diagnostic run without warmup:");
-      try {
-        await checkButton(request, undefined, observe(["--no-warmup"]));
-      } catch (cause) {
-        console.error("Diagnostic:", cause.message);
-        // Keep a core free for the host and avoid virtual GPU initialization.
-        if (/aborted due to timeout/.test(cause.message)) {
-          console.error("Diagnostic run on two CPU threads:");
-          const cpu = [
-            "--threads",
-            "2",
-            "--threads-batch",
-            "2",
-            "--gpu-layers",
-            "0",
-            "--no-mmproj-offload",
-          ];
-          await checkButton(request, undefined, observe(cpu)).catch((reason) =>
-            console.error("CPU diagnostic:", reason.message),
-          );
-        }
-      }
-    }
-    throw error;
+    assert.ok(device.state().supported, "Missing packaged server");
+    assert.equal(device.state().done, 0);
+    await device.download();
+    const state = device.state();
+    assert.equal(state.state, "ready", JSON.stringify(state));
+    assert.equal(state.done, total);
+    console.log(
+      "Both Qwen3-VL files verified by the application:",
+      total,
+      "bytes",
+    );
+    await check(folder, programs);
+  } finally {
+    device.close();
+    rmSync(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 6,
+      retryDelay: 200,
+    });
   }
 }
 
@@ -87,7 +84,8 @@ app
   .then(async () => {
     const [folder, programs] = process.argv.slice(2);
     if (!folder || !programs) throw Error("Supply model and llama folders.");
-    await check(folder, programs);
+    if (folder === "--download") await downloadAndCheck(programs);
+    else await check(folder, programs);
   })
   .then(() => app.exit(0))
   .catch((error) => {

@@ -141,8 +141,8 @@ const korean = {
   "Check again": "다시 확인",
   Resume: "이어받기",
   Pause: "일시 정지",
-  "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.":
-    "macOS 또는 Windows용 Open Sky Next 앱이 필요합니다. 대신 Ollama나 다른 서버를 연결하세요.",
+  "This build lacks the local model server. Install a desktop package or connect Ollama.":
+    "이 빌드에는 로컬 모델 서버가 없습니다. 데스크톱 패키지를 설치하거나 Ollama를 연결하세요.",
   "This model needs more memory than {computer} has. ChatGPT or an API key works well here.":
     "이 모델에는 {computer}보다 많은 메모리가 필요합니다. ChatGPT나 API 키를 사용하면 잘 작동합니다.",
   "Paste a key": "키 붙여넣기",
@@ -634,8 +634,8 @@ const korean = {
     "원하는 것을 말하거나 입력하세요. Open Sky Next가 화면을 보고 대신 클릭합니다.",
   "Set up Open Sky Next": "Open Sky Next 설정하기",
   "Voice needs one more step": "음성을 쓰려면 한 단계가 더 필요합니다",
-  "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.":
-    "Linux 앱에는 아직 내장 음성 기능이 없습니다. 짧은 안내를 따라 추가하거나 지금은 입력하세요.",
+  "This setup needs a local speech server. Follow the guide to connect one, or type for now.":
+    "이 구성에서는 로컬 음성 서버가 필요합니다. 안내에 따라 연결하거나 지금은 입력하세요.",
   "Open the guide": "안내 열기",
   "Type for now": "지금은 입력하기",
   "The microphone is off": "마이크가 꺼져 있습니다",
@@ -980,8 +980,8 @@ const simplifiedChinese = {
   "Check again": "重新检查",
   Resume: "继续下载",
   Pause: "暂停",
-  "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.":
-    "这需要 macOS 或 Windows 版 Open Sky Next 应用。你可以改为连接 Ollama 或其他服务器。",
+  "This build lacks the local model server. Install a desktop package or connect Ollama.":
+    "此版本未包含本地模型服务器。请安装桌面版或连接 Ollama。",
   "This model needs more memory than {computer} has. ChatGPT or an API key works well here.":
     "这个模型需要的内存超过了{computer}。使用 ChatGPT 或 API 密钥效果会很好。",
   "Paste a key": "粘贴密钥",
@@ -1443,8 +1443,8 @@ const simplifiedChinese = {
     "说出或输入你的需求。Open Sky Next 会查看屏幕并替你点按。",
   "Set up Open Sky Next": "设置 Open Sky Next",
   "Voice needs one more step": "语音还需要一步",
-  "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.":
-    "Linux 应用尚未内置语音。你可以按简短指南添加，或者先用打字。",
+  "This setup needs a local speech server. Follow the guide to connect one, or type for now.":
+    "此配置需要本地语音服务器。可按照指南连接，或先用打字。",
   "Open the guide": "打开指南",
   "Type for now": "先用打字",
   "The microphone is off": "麦克风已关闭",
@@ -1840,8 +1840,8 @@ const traditionalChinese = {
   "Check again": "重新檢查",
   Resume: "繼續下載",
   Pause: "暫停",
-  "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.":
-    "這需要 macOS 或 Windows 版 Open Sky Next 應用程式。你可以改為連接 Ollama 或其他伺服器。",
+  "This build lacks the local model server. Install a desktop package or connect Ollama.":
+    "此版本未包含本機模型伺服器。請安裝桌面版或連接 Ollama。",
   "This model needs more memory than {computer} has. ChatGPT or an API key works well here.":
     "這個模型需要的記憶體超過了{computer}。使用 ChatGPT 或 API 金鑰效果會很好。",
   "Paste a key": "貼上金鑰",
@@ -2303,8 +2303,8 @@ const traditionalChinese = {
     "說出或輸入你的需求。Open Sky Next 會查看螢幕並替你點按。",
   "Set up Open Sky Next": "設定 Open Sky Next",
   "Voice needs one more step": "語音還需要一步",
-  "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.":
-    "Linux 應用程式尚未內建語音。你可以依簡短指南加入，或先用打字。",
+  "This setup needs a local speech server. Follow the guide to connect one, or type for now.":
+    "此設定需要本機語音伺服器。可依照指南連線，或先用打字。",
   "Open the guide": "開啟指南",
   "Type for now": "先用打字",
   "The microphone is off": "麥克風已關閉",
@@ -2731,8 +2731,8 @@ const russian = {
   "Check again": "Проверить снова",
   Resume: "Продолжить",
   Pause: "Приостановить",
-  "This needs the Open Sky Next app for macOS or Windows. Connect Ollama or another server instead.":
-    "Для этой модели нужен Open Sky Next под macOS или Windows. Можно подключить Ollama или другой сервер.",
+  "This build lacks the local model server. Install a desktop package or connect Ollama.":
+    "В этой сборке нет встроенного сервера модели. Установите приложение из релиза или подключите Ollama.",
   "This model needs more memory than {computer} has. ChatGPT or an API key works well here.":
     "Для модели не хватает памяти на {computer}. Здесь подойдёт ChatGPT или подключение по ключу API.",
   "Paste a key": "Вставить ключ",
@@ -3226,8 +3226,8 @@ const russian = {
     "Скажите или напишите, что сделать. Open Sky Next увидит экран и нажмёт нужные кнопки.",
   "Set up Open Sky Next": "Настроить Open Sky Next",
   "Voice needs one more step": "Осталось настроить голос",
-  "The built-in voice isn’t in the Linux app yet. You can add it with a short guide, or type for now.":
-    "В Linux пока нет встроенного распознавания речи. Настройте его по инструкции или используйте текст.",
+  "This setup needs a local speech server. Follow the guide to connect one, or type for now.":
+    "Для этой настройки нужен локальный сервер распознавания речи. Подключите его по инструкции или вводите команды текстом.",
   "Open the guide": "Открыть инструкцию",
   "Type for now": "Пока вводить текст",
   "The microphone is off": "Микрофон выключен",

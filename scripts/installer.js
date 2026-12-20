@@ -61,6 +61,31 @@ function inspect(filePath, magic, at = 0) {
     fs.closeSync(h);
   }
 }
+// The manual build checks a real local inference once per platform, before
+// publishing any files. Unpacked package checks already compare the helpers.
+// Never download the 1.9 GB weights during a normal developer build.
+let testedModel = false;
+function checkPackagedVision(resources, linux) {
+  if (
+    testedModel ||
+    process.env.GITHUB_ACTIONS !== "true" ||
+    process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+    process.env.GITHUB_REPOSITORY !== "Rublev13/Open-Sky-Next" ||
+    process.env.GITHUB_EVENT_NAME !== "workflow_dispatch"
+  )
+    return;
+  const args = [
+    process.execPath,
+    file(__dirname, "start.js"),
+    file(__dirname, "check-packaged-vision.js"),
+    "--download",
+    file(resources, "llama"),
+  ];
+  if (linux) run("xvfb-run", ["-a", ...args]);
+  else run(args[0], args.slice(1));
+  testedModel = true;
+}
+
 function checkResources(resources, linux = false) {
   const archive = file(resources, "app.asar");
   const metadata = JSON.parse(
@@ -84,13 +109,14 @@ function checkResources(resources, linux = false) {
   const args = [process.execPath, file(__dirname, "check-mcp.js"), mcp];
   if (linux) run("xvfb-run", ["-a", ...args]);
   else run(args[0], args.slice(1));
-  if (!linux) {
-    for (const helper of ["llama", "whisper"])
-      run(process.execPath, [
-        file(__dirname, "check-" + helper + ".js"),
-        file(resources, helper),
-      ]);
-  }
+  require("./gigaam").checkFiles(file(resources, "gigaam"));
+  for (const helper of ["llama", "whisper", "gigaam"])
+    run(process.execPath, [
+      file(__dirname, "check-" + helper + ".js"),
+      file(resources, helper),
+      ...(helper === "gigaam" ? ["--sample"] : []),
+    ]);
+  checkPackagedVision(resources, linux);
 }
 function checkMac([dmg], temp) {
   inspect(dmg, "koly", -512);
@@ -116,6 +142,7 @@ function checkMac([dmg], temp) {
       executable,
       file(bundle, "Contents/Resources/llama/llama-server"),
       file(bundle, "Contents/Resources/whisper/whisper-server"),
+      file(bundle, "Contents/Resources/gigaam/gigaam"),
     ]) {
       const machines = run("lipo", ["-archs", binary], root, true)
         .trim()
@@ -222,7 +249,6 @@ async function checkWindows([setup, zip], temp) {
   run("tar.exe", ["-xf", zip, "-C", unpacked]);
   const resources = file(unpacked, "resources");
   checkResources(resources);
-  require("./gigaam").checkFiles(file(resources, "gigaam"));
   // Never run an installation or touch the local desktop on a developer PC.
   // The disposable hosted runner also exercises the actual per-user installer.
   if (

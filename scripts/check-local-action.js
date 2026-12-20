@@ -51,10 +51,7 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
       ? new ModelServer(
           resolve(
             programs ||
-              "vendor/llama/" +
-                (process.platform === "win32" ? "win" : "mac") +
-                "-" +
-                process.arch,
+              "vendor/llama/" + require("../app/local-files").target(),
           ),
           resolve(value),
           serverOptions,

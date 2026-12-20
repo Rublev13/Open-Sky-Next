@@ -418,6 +418,24 @@ test("the model server is private to Opensky and never goes online", () => {
   assert.ok(args.includes("--offline"));
 });
 
+test("only Intel Macs skip the extra Qwen warmup, keeping the startup deadline", () => {
+  for (const [platform, arch, skip] of [
+    ["darwin", "x64", true],
+    ["darwin", "arm64", false],
+    ["win32", "x64", false],
+    ["linux", "x64", false],
+  ]) {
+    const server = new ModelServer("bin", "models", { platform, arch });
+    const args = server.args(9, "/private");
+    assert.equal(args.includes("--no-warmup"), skip);
+    assert.equal(server.timeout, 120000);
+    assert.equal(args[args.indexOf("--host") + 1], "127.0.0.1");
+    assert.equal(args[args.indexOf("--api-prefix") + 1], "/private");
+    for (const flag of ["--offline", "--no-webui", "--mmproj"])
+      assert.ok(args.includes(flag));
+  }
+});
+
 test("every problem names a way forward", () => {
   const ask = (message, connection = "chatgpt") =>
     trouble(message, { connection, platform: "darwin", tr });

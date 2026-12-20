@@ -32,9 +32,12 @@ const needs = { memory: 8 };
 
 class ModelServer extends PackagedServer {
   constructor(dir, models, options = {}) {
-    const { platform = process.platform } = options;
+    const { platform = process.platform, arch = process.arch } = options;
     super(dir, { timeout: 120000, ...options, list: [program(platform)] });
     this.models = models;
+    // On an Intel Mac the empty warmup can exhaust the startup deadline.
+    // The first real completion still has its own full inference budget.
+    this.skipWarmup = platform === "darwin" && arch === "x64";
   }
   available() {
     return fs.existsSync(path.join(this.dir, this.programs[0]));
@@ -51,6 +54,7 @@ class ModelServer extends PackagedServer {
       ["--model", model.files[0].name, "--mmproj", model.files[1].name],
       ["--ctx-size", "8192", "--parallel", "1"],
       ["--offline", "--no-webui", "--jinja"],
+      ...(this.skipWarmup ? ["--no-warmup"] : []),
     ].flat();
   }
   async warm() {}

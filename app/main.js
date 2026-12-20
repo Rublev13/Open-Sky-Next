@@ -76,6 +76,7 @@ const {
   WhisperUnavailable,
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
+const { bundlesGiga, target: localTarget } = require("./local-files");
 const {
   GigaAM,
   selected: selectGiga,
@@ -110,7 +111,7 @@ const {
 } = require("./command-catalog");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
-const { stopPhrase, listeningNote } = require("./voice-turn");
+const { stopPhrase, listeningNote, keepsSession } = require("./voice-turn");
 const {
   windowCommand,
   WindowCommands,
@@ -300,17 +301,12 @@ let gigaam;
 const packagedPrograms = (name) =>
   app.isPackaged
     ? path.join(process.resourcesPath, name)
-    : path.join(
-        __dirname,
-        "../vendor",
-        name,
-        (mac ? "mac" : "win") + "-" + process.arch,
-      );
+    : path.join(__dirname, "../vendor", name, localTarget());
 function packagedWhisper() {
-  if (linux || process.env.OPENSKY_WHISPER_PORT) return;
+  if (process.env.OPENSKY_WHISPER_PORT) return;
   const server = new WhisperServer(packagedPrograms("whisper"));
   server.incomplete = !server.available();
-  if (process.platform === "win32" && process.arch === "x64") {
+  if (bundlesGiga()) {
     const engine = new GigaAM(packagedPrograms("gigaam"));
     engine.incomplete = !engine.available();
     if (!engine.incomplete || app.isPackaged || config.gigaam === true)
@@ -1037,7 +1033,6 @@ handle("connect", async (choice) => {
   // Returning to the visible bar from an explicit local model choice should
   // honor automatic listening. Never start a live audio provider this way.
   if (
-    process.platform === "win32" &&
     next.onboarded &&
     next.reviewMode === before &&
     next.voice !== false &&
@@ -1241,7 +1236,6 @@ function choose(id) {
   // the bar would give the keyboard back to another app at the first sound.
   const resumeCommands =
     id === "commands" &&
-    process.platform === "win32" &&
     ((continuous() && live.speech.recognize) || typedVoice?.submitted) &&
     !hearsDirectly() &&
     listensOnOpen(config, { voiceHere: true, direct: false });
@@ -1343,10 +1337,7 @@ function offerListening() {
   afterChoice.sent = true;
   ui("modelChosen", afterChoice.id);
 }
-const continuousClient = (client) =>
-  process.platform === "win32" &&
-  !!client?.speech &&
-  (!!client.speech.recognize || provider() === "chatgpt");
+const continuousClient = (client) => keepsSession(client?.speech, provider());
 const continuous = () => voice && continuousClient(live);
 function stillHoldingFocus(observing = false) {
   return (
@@ -1610,6 +1601,7 @@ function arm() {
         typing = driver.typing() || typedDuringVoice();
         if (
           typing &&
+          process.platform === "win32" &&
           continuous() &&
           (!bar.isFocused() || stillHoldingFocus())
         ) {
@@ -2494,7 +2486,7 @@ function connect(forSpeech = false) {
     },
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
-    deferConnection: forSpeech && process.platform === "win32",
+    deferConnection: forSpeech,
     play:
       mode === "gemini" && config.playVoice === true
         ? (bytes) => {
