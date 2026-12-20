@@ -150,13 +150,21 @@ test("recording on the secondary display never guesses a source", () => {
 });
 
 test("the portal confirms movement before allowing a click", (t) => {
+  // Give Python a chance to start on a cold hosted Windows machine.
+  // The actual portal polling and pointer deadlines are tested in Python.
+  const coldWindows =
+    process.platform === "win32" && process.env.GITHUB_ACTIONS === "true";
   const result = spawnSync(
     process.platform === "win32" ? "python" : "python3",
     ["-I", "-B", path.join(__dirname, "gnome-pointer.py")],
-    { timeout: 10000 },
+    { timeout: coldWindows ? 45_000 : 10_000, encoding: "utf8" },
   );
   if (result.error?.code === "ENOENT") return t.skip("Python 3 is unavailable");
-  assert.equal(result.status, 0, String(result.stderr));
+  assert.equal(
+    result.status,
+    0,
+    [result.error?.code, result.stderr].filter(Boolean).join("\n"),
+  );
 });
 
 test("share once, remember the permission and reuse the session", async () => {

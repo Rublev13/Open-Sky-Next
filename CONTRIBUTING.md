@@ -104,6 +104,8 @@ On Windows, macOS and Linux, `node scripts/start.js scripts/check-model-scroll.j
 
 The separate **local-model** option starts Ollama on a disposable Ubuntu runner, verifies the runtime archive and model manifest, then runs `npm run test:local-action -- ollama qwen3-vl:2b-instruct` against two generated images. It downloads approximately 3.7 GB into temporary storage. This check simulates the click and never controls a desktop. The adapter and local model checks require no paid account.
 
+Once a version is public, run **Launch released desktops** to download the packages named in the current manifest and check the visible windows. Its **local_model** checkbox additionally tests the packaged llama server from the Windows ZIP and both Mac disk images. Each of these three jobs downloads the two pinned Qwen3-VL files into a fresh temporary directory (1.93 GB per job). The application verifies both digests. The model sees only two generated frames. The test checks the proposed click position and the response to the changed image without sending any input. The checkbox defaults to off.
+
 ## Updating the command reference
 
 Add actions to the catalog with platform and foreground constraints. Update the parser and conflict tests. Run `node scripts/command-reference.js` to regenerate [the list](docs/command-reference.md). Keep personalized phrases out of source control. The local name of a command must never become executable code.

@@ -1,5 +1,12 @@
 name: Launch released desktops
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      local_model:
+        description: Download and test the pinned Qwen3-VL weights in each Mac and Windows job
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -11,7 +18,7 @@ jobs:
     if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main'
     name: Open released ${{ matrix.package }} · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -62,7 +69,8 @@ jobs:
         run: |
           set -euo pipefail
           volume="$(mktemp -d)"
-          root="$(mktemp -d)"
+          root="$RUNNER_TEMP/released"
+          mkdir "$root"
           bundle="$root/Open Sky Next.app"
           hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$PACKAGE"
           ditto "$volume/Open Sky Next.app" "$bundle"
@@ -97,6 +105,46 @@ jobs:
           "$root/visible" "$pid"
           sleep 2
           kill -0 "$pid"
+      - name: Set up Node for local inference
+        if: inputs.local_model && runner.os != 'Linux'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - name: Exercise the application downloader and real packaged llama server on two synthetic frames
+        if: inputs.local_model && runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-lockfile.js
+          npm ci --ignore-scripts
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const { mkdtempSync } = require('node:fs');
+          const { join } = require('node:path');
+          const { OnDevice, total } = require('./app/on-device');
+          const { checkButton } = require('./scripts/check-local-action');
+          const temp = process.env.RUNNER_TEMP;
+          const programs = join(temp, 'released', process.platform === 'win32'
+            ? 'resources' : 'Open Sky Next.app/Contents/Resources', 'llama');
+          const folder = mkdtempSync(join(temp, 'qwen-'));
+          async function run() {
+            const device = new OnDevice({ programs, folder });
+            try {
+              assert.ok(device.state().supported, 'The release must include its native server');
+              assert.equal(device.state().done, 0);
+              await device.download();
+              const state = device.state();
+              assert.equal(state.state, 'ready', JSON.stringify(state));
+              assert.equal(state.done, total);
+              console.log('Both Qwen3-VL files verified by the application:', total, 'bytes');
+            } finally {
+              device.close();
+            }
+            await checkButton(['here', folder, programs]);
+          }
+          run().catch((error) => { console.error(error); process.exitCode = 1; });
+          NODE
       - name: Launch AppImage via FUSE or the installed Debian package on X11
         if: runner.os == 'Linux'
         shell: bash

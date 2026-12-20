@@ -10,6 +10,11 @@ const {
 } = require("../app/controls/windows");
 const { calculate } = require("../app/calculator");
 
+// Starting PowerShell and compiling UIA exceeded 15 s on a hosted runner.
+// This is only the outer watchdog for the two offline builds.
+// The adapter timing and the simulated timeout cases remain unchanged.
+const compileTimeout = process.env.GITHUB_ACTIONS === "true" ? 45_000 : 15_000;
+
 const window = "a".repeat(64);
 const control = {
   id: "b".repeat(64),
@@ -443,7 +448,7 @@ exit 0`,
       stdio: "pipe",
       input: line + "\n",
       encoding: "utf8",
-      timeout: 15_000,
+      timeout: compileTimeout,
     });
     assert.equal(
       result.status,
@@ -679,9 +684,13 @@ test(
       stdio: "pipe",
       input: ask.map((line) => JSON.stringify(line) + "\n").join(""),
       encoding: "utf8",
-      timeout: 15_000,
+      timeout: compileTimeout,
     });
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      result.status,
+      0,
+      [result.error?.code, result.stderr].filter(Boolean).join("\n"),
+    );
     assert.deepEqual(
       result.stdout.trim().split(/\r?\n/).map(JSON.parse),
       ask.map(({ id }) => ({ id, focus: null })),
