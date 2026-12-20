@@ -27,7 +27,7 @@ jobs:
   next-downloads:
     name: Open Sky Next · seven public downloads
     if: >-
-      github.repository == 'Rublev13/Open-Sky-Next' && contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name) &&
+      github.repository == 'Rublev13/Open-Sky-Next' && contains(fromJSON('["v0.9.7","v0.9.8","v0.9.9"]'), inputs.tag || github.event.release.tag_name) &&
       (github.event_name == 'release' || inputs.draft_id == '')
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" == v0.9.7 || "$TAG" == v0.9.8 ]]
+          [[ "$TAG" == v0.9.7 || "$TAG" == v0.9.8 || "$TAG" == v0.9.9 ]]
           cd "$RUNNER_TEMP"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           fetch_asset() {
@@ -68,7 +68,7 @@ jobs:
 
   mac:
     if: >-
-      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8","v0.9.9"]'), inputs.tag || github.event.release.tag_name)) &&
       ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'mac') && inputs.draft_id == '') || contains(join(github.event.release.assets.*.name, ','), '-mac-arm64.'))
     runs-on: macos-latest
     timeout-minutes: 10
@@ -98,7 +98,7 @@ jobs:
   # job that never checks out code, unpacks files or runs the downloaded app.
   staged:
     if: >-
-      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8","v0.9.9"]'), inputs.tag || github.event.release.tag_name)) &&
       github.event_name == 'workflow_dispatch' && inputs.draft_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -144,7 +144,7 @@ jobs:
     needs: staged
     if: >-
       !cancelled() &&
-      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8","v0.9.9"]'), inputs.tag || github.event.release.tag_name)) &&
       ((inputs.platform == 'windows' && inputs.draft_id != '' && needs.staged.result == 'success') ||
        (inputs.draft_id == '' && ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows')) ||
        contains(join(github.event.release.assets.*.name, ','), '-win-x64-Setup.exe'))))
@@ -222,7 +222,7 @@ jobs:
     needs: staged
     if: >-
       !cancelled() &&
-      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8"]'), inputs.tag || github.event.release.tag_name)) &&
+      (github.repository != 'Rublev13/Open-Sky-Next' || !contains(fromJSON('["v0.9.7","v0.9.8","v0.9.9"]'), inputs.tag || github.event.release.tag_name)) &&
       ((inputs.platform == 'linux' && inputs.draft_id != '' && needs.staged.result == 'success') ||
        (inputs.draft_id == '' && ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'linux')) ||
        contains(join(github.event.release.assets.*.name, ','), '-linux-x64.AppImage'))))

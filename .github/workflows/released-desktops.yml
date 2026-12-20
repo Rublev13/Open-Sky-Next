@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       local_model:
-        description: Download and test the pinned Qwen3-VL weights in each Mac and Windows job
+        description: Check GigaAM and the pinned Qwen3-VL weights on each released desktop
         required: false
         default: false
         type: boolean
@@ -106,47 +106,41 @@ jobs:
           sleep 2
           kill -0 "$pid"
       - name: Set up Node for local inference
-        if: inputs.local_model && runner.os != 'Linux'
+        if: inputs.local_model
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
-      - name: Exercise the application downloader and real packaged llama server on two synthetic frames
-        if: inputs.local_model && runner.os != 'Linux'
+      - name: Check packaged GigaAM on public audio and Qwen3-VL on two synthetic frames
+        if: inputs.local_model
         shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
         run: |
           set -euo pipefail
           node scripts/check-lockfile.js
           npm ci --ignore-scripts
-          node - <<'NODE'
-          const assert = require('node:assert/strict');
-          const { mkdtempSync } = require('node:fs');
-          const { join } = require('node:path');
-          const { OnDevice, total } = require('./app/on-device');
-          const { execFileSync } = require('node:child_process');
-          const temp = process.env.RUNNER_TEMP;
-          const programs = join(temp, 'released', process.platform === 'win32'
-            ? 'resources' : 'Open Sky Next.app/Contents/Resources', 'llama');
-          const folder = mkdtempSync(join(temp, 'qwen-'));
-          async function run() {
-            const device = new OnDevice({ programs, folder });
-            try {
-              assert.ok(device.state().supported, 'The release must include its native server');
-              assert.equal(device.state().done, 0);
-              await device.download();
-              const state = device.state();
-              assert.equal(state.state, 'ready', JSON.stringify(state));
-              assert.equal(state.done, total);
-              console.log('Both Qwen3-VL files verified by the application:', total, 'bytes');
-            } finally {
-              device.close();
-            }
-            execFileSync(process.execPath, [
-              'scripts/start.js', 'scripts/check-packaged-vision.js', folder, programs
-            ], { stdio: 'inherit' });
-          }
-          run().catch((error) => { console.error(error); process.exitCode = 1; });
-          NODE
+          run=()
+          case "$RUNNER_OS" in
+            Windows) resources="$(cygpath -u "$RUNNER_TEMP")/released/resources" ;;
+            macOS) resources="$RUNNER_TEMP/released/Open Sky Next.app/Contents/Resources" ;;
+            Linux)
+              run=(xvfb-run -a)
+              if [[ "$PACKAGE" == *.AppImage ]]; then
+                chmod +x "$PACKAGE"
+                "./$PACKAGE" --appimage-extract >/dev/null
+                resources="$PWD/squashfs-root/resources"
+              else
+                dpkg-deb --extract "$PACKAGE" "$RUNNER_TEMP/model-deb"
+                matches=("$RUNNER_TEMP"/model-deb/opt/*/resources)
+                test "${#matches[@]}" = 1
+                resources="${matches[0]}"
+              fi
+              ;;
+          esac
+          test -f "$resources/app.asar"
+          node scripts/check-gigaam.js "$resources/gigaam" --sample
+          "${run[@]}" node scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
       - name: Launch AppImage via FUSE or the installed Debian package on X11
         if: runner.os == 'Linux'
         shell: bash

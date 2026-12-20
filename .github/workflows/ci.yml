@@ -15,7 +15,7 @@ concurrency:
 jobs:
   desktop:
     name: Desktop · ${{ matrix.os }}
-    # Windows compiles the speech server twice.
+    # Allow time for all native model helpers on the slowest hosted runner.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -68,15 +68,17 @@ jobs:
         run: ./test/verify-windows.ps1
       - name: Package and inspect application
         run: npm run pack -- --publish never
-      - name: Transcribe a recording with the packaged speech server
-        if: runner.os != 'Linux'
+      - name: Test both speech engines and start the packaged model server
         shell: bash
         run: |
+          set -euo pipefail
           case "$RUNNER_OS" in
+            Linux) folder=(dist/linux-unpacked/resources/whisper) ;;
             macOS) folder=(dist/mac*/"Open Sky Next.app"/Contents/Resources/whisper) ;;
             Windows) folder=(dist/win-unpacked/resources/whisper) ;;
           esac
           test "${#folder[@]}" = 1
           test -d "${folder[0]}"
           npm run test:whisper -- "${folder[0]}"
+          npm run test:gigaam -- "$(dirname "${folder[0]}")/gigaam" --sample
           npm run test:llama -- "$(dirname "${folder[0]}")/llama"
