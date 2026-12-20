@@ -90,7 +90,7 @@ const apps = {
   calculator: ["gnome-calculator"],
   calendar: ["gnome-calendar"],
   notes: ["obsidian"],
-  chrome: ["chromium"],
+  chrome: ["google-chrome"],
   music: ["spotify"],
   spotify: ["spotify"],
   slack: ["slack"],
@@ -99,27 +99,51 @@ const apps = {
   textedit: ["gnome-text-editor"],
   notepad: ["gnome-text-editor"],
 };
-const gnomeApps = { ...apps, settings: ["gnome-control-center"] };
-function launch(name, list = apps) {
-  if (!Object.hasOwn(list, name)) throw Error("Unknown Linux application");
-  const [bin, ...args] = list[name];
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { stdio: "ignore", detached: true });
-    child.once("error", () =>
-      reject(Error("Could not open " + bin + ". Is it installed?")),
-    );
-    child.once("spawn", () => {
-      child.unref();
-      resolve();
-    });
-  });
-}
-function linux(env = process.env, exec = run) {
+function linux(env = process.env, exec = run, start = spawn) {
+  const desktop = env.XDG_CURRENT_DESKTOP || "";
+  const gnomeDesktop =
+    isGnomeWayland(env) || /(?:^|:)gnome(?:$|:)/i.test(desktop);
+  const settings = gnomeDesktop
+    ? ["gnome-control-center"]
+    : /(?:^|:)kde(?:$|:)/i.test(desktop)
+      ? ["systemsettings"]
+      : apps.settings;
+  async function launch(name, signal) {
+    if (!Object.hasOwn(apps, name)) throw Error("Unknown Linux application");
+    const [first, ...args] = name === "settings" ? settings : apps[name];
+    const executables =
+      name === "chrome"
+        ? [first, "google-chrome-stable", "chromium", "chromium-browser"]
+        : [first];
+    for (const bin of executables) {
+      signal?.throwIfAborted();
+      try {
+        await new Promise((resolve, reject) => {
+          const child = start(bin, args, {
+            stdio: "ignore",
+            detached: true,
+            shell: false,
+          });
+          child.once("error", reject);
+          child.once("spawn", () => {
+            child.unref();
+            resolve();
+          });
+        });
+        return;
+      } catch (error) {
+        // A missing executable is the only case in which it is certain
+        // that no application received the command.
+        if (error.code !== "ENOENT") break;
+      }
+    }
+    throw Error("Could not open " + first + ". Is it installed?");
+  }
   if (isGnomeWayland(env)) {
     const driver = gnome();
     return {
       ...driver,
-      launch: (name) => launch(name, gnomeApps),
+      launch,
       async press(value) {
         const names = normalizeShortcut(value).split("+");
         chord(names.join("+"));

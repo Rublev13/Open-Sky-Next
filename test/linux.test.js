@@ -1,6 +1,81 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { linux, chord } = require("../app/linux");
+const { EventEmitter } = require("node:events");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+
+test("Omarchy launch, Stop and window rules refer to this fork", () => {
+  const lua = readFileSync(
+    path.join(__dirname, "../packaging/omarchy/opensky.lua"),
+    "utf8",
+  );
+  assert.match(lua, /"open-sky-next"\)/);
+  assert.match(lua, /"open-sky-next --stop"\)/);
+  for (const html of ["bar", "overlay"]) {
+    const title = readFileSync(
+      path.join(__dirname, "../app/" + html + ".html"),
+      "utf8",
+    ).match(/<title>(.+?)<\/title>/)[1];
+    assert.ok(lua.includes('title = "^' + title + '$"'), title);
+  }
+});
+test("Linux prefers installed Chrome and tries another fixed binary only if no program started", async () => {
+  const start = (errors, calls) => (file, args, options) => {
+    calls.push([file, ...args]);
+    assert.equal(options.shell, false);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    const code = errors.shift();
+    queueMicrotask(() =>
+      code
+        ? child.emit("error", Object.assign(new Error(), { code }))
+        : child.emit("spawn"),
+    );
+    return child;
+  };
+  for (const [errors, expected] of [
+    [[], ["google-chrome"]],
+    [["ENOENT"], ["google-chrome", "google-chrome-stable"]],
+    [
+      ["ENOENT", "ENOENT"],
+      ["google-chrome", "google-chrome-stable", "chromium"],
+    ],
+  ]) {
+    const calls = [];
+    const desktop = linux(
+      { XDG_CURRENT_DESKTOP: "ubuntu:GNOME" },
+      assert.fail,
+      start(errors, calls),
+    );
+    await desktop.launch("chrome");
+    assert.deepEqual(
+      calls,
+      expected.map((name) => [name]),
+    );
+    await desktop.launch("settings");
+    assert.deepEqual(calls.at(-1), ["gnome-control-center"]);
+    await assert.rejects(
+      async () => desktop.launch("chrome; other"),
+      /Unknown/,
+    );
+    assert.equal(calls.length, expected.length + 1);
+  }
+  const calls = [];
+  const desktop = linux({}, assert.fail, start(["EACCES"], calls));
+  await assert.rejects(desktop.launch("chrome"), /Could not open/);
+  assert.deepEqual(calls, [["google-chrome"]]);
+  const stop = new AbortController();
+  const interrupted = linux({}, assert.fail, (...args) => {
+    const child = start(["ENOENT"], calls)(...args);
+    stop.abort();
+    return child;
+  });
+  await assert.rejects(interrupted.launch("chrome", stop.signal), {
+    name: "AbortError",
+  });
+  assert.deepEqual(calls, [["google-chrome"], ["google-chrome"]]);
+});
 const hypr = {
   HYPRLAND_INSTANCE_SIGNATURE: "test",
   WAYLAND_DISPLAY: "wayland-1",

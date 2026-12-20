@@ -19,6 +19,8 @@ const {
   shell,
   systemPreferences,
 } = require("electron");
+const reducedMotion = process.argv.includes("--reduced-motion");
+if (reducedMotion) app.commandLine.appendSwitch("force-prefers-reduced-motion");
 const { setTimeout: wait } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const { translate } = require("../app/i18n");
@@ -168,6 +170,11 @@ app
       return bar;
     }, "the bar");
     const run = (code) => bar.webContents.executeJavaScript(code, true);
+    if (reducedMotion)
+      assert.equal(
+        await run('matchMedia("(prefers-reduced-motion: reduce)").matches'),
+        true,
+      );
     const check = async (code) => {
       for (let i = 0; i < 160; i++) {
         if (await run(code)) return;

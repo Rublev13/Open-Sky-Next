@@ -546,7 +546,10 @@ button.ln:disabled {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero duration with the initial transition-property (all)
+       animates even max-height for one frame. Back must restore the
+       settings scroll position using the new height synchronously. */
+    transition-duration: 0s !important;
   }
   /* A still spinner would look broken. Let it step slowly instead. */
   .st.go {

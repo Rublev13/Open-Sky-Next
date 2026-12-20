@@ -24,6 +24,7 @@
     "test:whisper": "node scripts/check-whisper.js",
     "test:llama": "node scripts/check-llama.js",
     "smoke": "node scripts/start.js scripts/smoke.js",
+    "smoke:reduced": "node scripts/start.js scripts/smoke.js --reduced-motion",
     "check": "prettier --check app scripts test design/*.html design/*.json package.json && node --test",
     "design": "node scripts/design.js",
     "design:screens": "node scripts/start.js scripts/design-screens.js",
@@ -188,6 +189,7 @@
       ]
     },
     "appImage": {
+      "executableArgs": [],
       "artifactName": "Open-Sky-Next-${version}-linux-x64.AppImage"
     },
     "artifactName": "Open-Sky-Next-${version}-${os}-${arch}.${ext}",
@@ -200,6 +202,7 @@
     ],
     "compression": "normal",
     "toolsets": {
+      "appimage": "1.0.3",
       "nsis": "1.2.1"
     },
     "nsis": {

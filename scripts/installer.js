@@ -190,6 +190,17 @@ function checkLinux([image, deb, tar], temp) {
     .readdirSync(file(extracted, "usr/share/applications"))
     .filter((x) => x.endsWith(".desktop"));
   assert.equal(desktops.length, 1);
+  for (const base of [
+    file(extracted, "usr/share/applications"),
+    file(temp, "squashfs-root"),
+  ]) {
+    const entry = fs
+      .readdirSync(base)
+      .find((name) => name.endsWith(".desktop"));
+    const text = fs.readFileSync(file(base, entry), "utf8");
+    assert.match(text, /^Name=Open Sky Next$/m);
+    assert.doesNotMatch(text, /--no-sandbox/);
+  }
   for (const directory of [
     file(extracted, "opt"),
     archive,
@@ -203,7 +214,7 @@ function checkLinux([image, deb, tar], temp) {
     checkResources(resources, true);
   }
 }
-function checkWindows([setup, zip], temp) {
+async function checkWindows([setup, zip], temp) {
   inspect(setup, "MZ");
   inspect(zip, "PK\x03\x04");
   const unpacked = file(temp, "portable");
@@ -220,26 +231,41 @@ function checkWindows([setup, zip], temp) {
   ) {
     const installed = file(temp, "installation");
     run(setup, ["/S", "/D=" + installed]);
-    const application = productName + ".exe";
-    for (const part of [
-      application,
-      "resources/app.asar",
-      "resources/open-sky-mcp.cjs",
-      "resources/gigaam/gigaam.exe",
-      "resources/gigaam/gigaam-v4-e2e-rnnt-Q8_0.gguf",
-    ]) {
-      assert.ok(
-        fs
-          .readFileSync(file(installed, part))
-          .equals(fs.readFileSync(file(unpacked, part))),
+    for (const part of fs.readdirSync(unpacked, { recursive: true })) {
+      const source = file(unpacked, part);
+      if (fs.lstatSync(source).isDirectory()) continue;
+      assert.equal(
+        await sha256(file(installed, part)),
+        await sha256(source),
         part,
       );
+    }
+    for (const root of [unpacked, installed]) {
+      run("pwsh", [
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        file(__dirname, "test-windows-launch.ps1"),
+        "-Root",
+        root,
+      ]);
     }
     run(process.execPath, [
       file(__dirname, "check-mcp.js"),
       file(installed, "resources/open-sky-mcp.cjs"),
     ]);
-    console.log("The per-user installer matched the portable payload.");
+    run(file(installed, "Uninstall " + productName + ".exe"), ["/S"]);
+    const exe = file(installed, productName + ".exe");
+    for (let i = 0; i < 60 && fs.existsSync(exe); i++)
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(
+      fs.existsSync(exe),
+      false,
+      "Uninstall left the application behind",
+    );
+    console.log(
+      "The per-user installer matched every portable file. Both launched and uninstall passed.",
+    );
   }
 }
 async function sha256(name) {
@@ -298,7 +324,7 @@ async function main() {
       win32: checkWindows,
       linux: checkLinux,
     }[process.platform];
-    inspectTarget(artifacts, temp);
+    await inspectTarget(artifacts, temp);
     fs.mkdirSync(verified, { recursive: true });
     for (const source of artifacts) {
       const filename = path.basename(source);

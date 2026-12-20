@@ -17,6 +17,17 @@ const {
 // provider handlers or loading saved auto-listen preferences on any fallback.
 const waylandOnly = process.env.OPENSKY_WAYLAND_LOCAL === "1";
 const linux = process.platform === "linux";
+// AppRun probes unprivileged user namespaces. On a restrictive host it
+// can add a switch which turns off isolation. Require a sandbox instead.
+if (linux && app.isPackaged) {
+  if (app.commandLine.hasSwitch("no-sandbox")) {
+    console.error(
+      "Open Sky Next requires the Chromium sandbox. On Ubuntu use the .deb package.",
+    );
+    return app.exit(1);
+  }
+  app.enableSandbox();
+}
 const driver = linux ? require("./linux").linux() : require("./native");
 const { wayland } = driver;
 if (waylandOnly && !wayland) {
@@ -1750,7 +1761,7 @@ async function openProgram(name) {
     if (error) throw Error("Could not open the " + name + " folder.");
     return;
   }
-  if (linux) return driver.launch(name);
+  if (linux) return driver.launch(name, guard.signal);
   if (process.platform === "win32" && windowsApps.includes(name))
     return openWindowsApp(name);
   const target = programs[name][mac ? 0 : 1];

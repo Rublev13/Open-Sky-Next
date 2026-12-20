@@ -3,6 +3,11 @@ const assert = require("node:assert/strict");
 const { spec } = require("../scripts/installer");
 const { version } = require("../package.json");
 const { findUpdate } = require("../app/updates");
+test("the Linux desktop launcher never requests an unsandboxed browser or depends on legacy FUSE2", () => {
+  const { build } = require("../package.json");
+  assert.equal(build.toolsets.appimage, "1.0.3");
+  assert.deepEqual(build.appImage.executableArgs, []);
+});
 test("manual packages match the public release feed on each native architecture", () => {
   for (const [platform, arch, target, n] of [
     ["win32", "x64", "win-x64", 2],
