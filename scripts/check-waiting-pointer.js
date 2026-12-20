@@ -108,10 +108,19 @@ async function check() {
     if (hosted) move(mac ? p : screen.dipToScreenPoint(p));
     else virtual = p;
   };
-  await wait(1200);
-  const win = BrowserWindow.getAllWindows().find((w) =>
-    w.webContents.getURL().endsWith("bar.html"),
-  );
+  let win;
+  for (let retry = 0; retry < 120; retry++) {
+    win = BrowserWindow.getAllWindows().find(
+      (w) =>
+        w.webContents.getURL().endsWith("bar.html") &&
+        !w.webContents.isLoading() &&
+        w.isVisible(),
+    );
+    if (win) break;
+    await wait(100);
+  }
+  assert.ok(win, "The bar did not finish loading");
+  await wait(150);
   const run = (script) => win.webContents.executeJavaScript(script);
   await run(
     "globalThis.framesSeen=0;media=async()=>{framesSeen++;return " +

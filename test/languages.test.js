@@ -96,6 +96,24 @@ test("every localized shortcut is exact in automatic and explicit language modes
   assert.equal(local("label مرحبا ١٢٣", "ar").text, "مرحبا ١٢٣");
 });
 
+test("short Mandarin swipe commands are local wheels only for entire requests", () => {
+  for (const code of ["zh", "zh-Hans", "zh-Hant", "auto"])
+    for (const prefix of ["往", "向"]) {
+      assert.deepEqual(local(prefix + "上滑。", code), {
+        action: "scroll",
+        dy: -600,
+      });
+      assert.deepEqual(local(prefix + "下滑", code), {
+        action: "scroll",
+        dy: 600,
+      });
+      assert.equal(local("不要" + prefix + "上滑", code), undefined);
+      assert.equal(local(prefix + "下滑再点击", code), undefined);
+    }
+  for (const code of ["ja", "en", "ru"])
+    assert.equal(local("往上滑", code), undefined);
+});
+
 test("Chinese commands accept either script without changing examples or matching fragments", () => {
   for (const language of ["zh", "zh-Hans", "zh-Hant"]) {
     for (const row of [phrases.zh, phrases["zh-Hant"]]) {

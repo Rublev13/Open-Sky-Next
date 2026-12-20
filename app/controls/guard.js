@@ -1,6 +1,7 @@
 const { setTimeout: wait } = require("node:timers/promises");
 const { controlMap, hints, hit, pointTarget, findLabel } = require("./map");
 const { cost, needsHand } = require("./cost");
+const { screenPoint } = require("../share");
 
 const uncertain =
   "No visible change. Inspect the next image. Do not repeat this input or assume it worked.";
@@ -294,10 +295,7 @@ class Guard {
     if (!item && !this.backgroundWindow) {
       const bounds = this.bounds();
       if (!bounds) stale();
-      const at = {
-        x: Math.floor(bounds.x + (step.x * bounds.width) / 1000),
-        y: Math.floor(bounds.y + (step.y * bounds.height) / 1000),
-      };
+      const at = screenPoint(bounds, step);
       const controls = await this.map(at);
       signal.throwIfAborted();
       item = hit(controls, step.x, step.y);

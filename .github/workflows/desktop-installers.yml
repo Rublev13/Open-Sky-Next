@@ -48,6 +48,9 @@ jobs:
       - name: Check that the Accessibility worker excludes Electron's own window
         if: runner.os == 'macOS'
         run: node scripts/start.js scripts/check-mac-overlay.js
+      - name: Scroll an isolated Windows document with the cursor over a separate panel
+        if: runner.os == 'Windows'
+        run: node scripts/start.js scripts/check-windows-wheel.js --hosted
       - name: Verify the single-click fallback on a disposable Windows desktop
         if: runner.os == 'Windows'
         run: npm run test:windows-button -- --hosted-click

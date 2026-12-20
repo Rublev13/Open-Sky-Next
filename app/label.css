@@ -47,18 +47,18 @@
   width: 0;
 }
 .label svg {
-  bottom: 0;
+  display: block;
   filter: drop-shadow(0 2px 3px var(--color-shadow));
-  height: 31px;
-  left: -20px;
+  height: 40px;
+  left: 0;
   overflow: visible;
   position: absolute;
+  top: 0;
+  transform-origin: 0 0;
   transform: rotate(180deg);
   width: 40px;
 }
 .label.below svg {
-  bottom: auto;
-  top: 0;
   transform: none;
 }
 .label path {
@@ -98,7 +98,7 @@
   margin: -13.5px 0 0 -13.5px;
 }
 /* Opensky's own pointer. It points up and to the left, like the one people
-   know. The margins put its tip on the exact coordinate. */
+   know. Its viewBox starts at the tip. */
 /* Keep the pointer's position in its inline transform during entry. */
 @keyframes pointer-in {
   from {
@@ -111,7 +111,6 @@
     drop-shadow(0 0 18px var(--color-glow));
   height: 34px;
   left: 0;
-  margin: -2px 0 0 -16px;
   position: absolute;
   top: 0;
   transition: transform var(--motion-quick) var(--ease-out);
@@ -121,9 +120,11 @@
   transition-duration: var(--motion-arrive);
 }
 .pointer svg {
+  display: block;
+  height: 34px;
   overflow: visible;
   transform: rotate(-38deg);
-  transform-origin: 50% 20%;
+  transform-origin: 0 0;
   width: 34px;
 }
 .pointer.tap svg {

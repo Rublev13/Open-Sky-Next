@@ -86,6 +86,12 @@ function native() {
   const window = u.func("void *GetWindow(void *,uint32_t)");
   const style = u.func("int32_t GetWindowLongW(void *,int)");
   const foreground = u.func("void *GetForegroundWindow()");
+  const fromPoint = u.func("WindowFromPoint", "void *", [
+    ffi.struct({ x: "int", y: "int" }),
+  ]);
+  const ancestor = u.func("void *GetAncestor(void *,uint32_t)");
+  const clientRect = u.func("int GetClientRect(void *,void *)");
+  const toScreen = u.func("int ClientToScreen(void *,void *)");
   const owner = u.func(
     "uint32_t GetWindowThreadProcessId(void *, _Out_ uint32_t *)",
   );
@@ -222,6 +228,18 @@ function native() {
     display: (rect) => monitorFor(rect)?.id ?? null,
     bounds: (rect) => monitorFor(rect)?.bounds ?? null,
     foreground,
+    client(id) {
+      const rect = Buffer.alloc(16);
+      if (!clientRect(id, rect)) return null;
+      const width = rect.readInt32LE(8),
+        height = rect.readInt32LE(12);
+      if (width <= 0 || height <= 0 || !toScreen(id, rect)) return null;
+      return { x: rect.readInt32LE(0), y: rect.readInt32LE(4), width, height };
+    },
+    rootAt(point) {
+      const window = fromPoint(point);
+      return window && ancestor(window, 2); // GA_ROOT, never the popup's owner.
+    },
     windows,
     snapshot,
     closeStatus,

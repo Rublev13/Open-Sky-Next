@@ -6,9 +6,19 @@ function bubble(text) {
   return label;
 }
 // The logo's peak points at the exact coordinate. Its label stays off it.
-function pointer() {
+function overlayPoint({ anchor, x, y }) {
+  if (anchor)
+    return { x: anchor.x / devicePixelRatio, y: anchor.y / devicePixelRatio };
+  return {
+    x: Math.min(innerWidth - 1, Math.round((x * innerWidth) / 1000)),
+    y: Math.min(innerHeight - 1, Math.round((y * innerHeight) / 1000)),
+  };
+}
+// Translate the SVG's origin to the peak of its quadratic (t = 5/11).
+// Rotate and press around that same origin, including the upside-down label.
+function pointer(size = 108) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "14.500 22 108 84");
+  svg.setAttribute("viewBox", `68.429752 26.727273 ${size} ${size}`);
   svg.setAttribute("aria-hidden", "true");
   svg.innerHTML = '<path d="M18 87 65 29q4-5 7 1l37 57-38-24z"/>';
   return svg;
@@ -16,8 +26,10 @@ function pointer() {
 function placeLabel(el, step) {
   const label = bubble(step.text);
   el.replaceChildren(label, pointer());
-  const x = (step.x * innerWidth) / 1000;
-  const y = (step.y * innerHeight) / 1000;
+  const { x, y } = overlayPoint(step);
+  // Position the mark and its text from the same clamped pixel at the edges.
+  el.style.left = x + "px";
+  el.style.top = y + "px";
   const w = label.offsetWidth;
   const h = label.offsetHeight;
   const offset = 38;

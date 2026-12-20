@@ -144,8 +144,11 @@ function syntheticDesktop(pixels, { width, height }, left, top) {
 async function check(display, index, state = false, infer = null) {
   const adapter = platformAccess();
   const full = !!infer && process.argv.includes("--desktop");
-  const native = screen.dipToScreenRect(null, display.bounds);
-  const desired = screenPoint(display.bounds, {
+  const native = require("../app/windows-state")
+    .native()
+    .bounds(screen.dipToScreenRect(null, display.bounds));
+  assert.ok(native, "Selected display was not verified");
+  const at = screenPoint(native, {
     x: full
       ? process.argv.includes("--second")
         ? 640
@@ -161,7 +164,6 @@ async function check(display, index, state = false, infer = null) {
         ? 583
         : 417,
   });
-  const at = screen.dipToScreenPoint(desired);
   const shifted = process.argv.includes("--offset");
   const cx = shifted ? 560 : 400,
     cy = shifted ? 144 : 240;
@@ -343,7 +345,7 @@ async function check(display, index, state = false, infer = null) {
     const item = map.find((c) => c.name === name && c.role === "button");
     assert.ok(item, "Could not locate the fixture button");
     assert.equal(hit(map, item.x, item.y), item);
-    const round = screen.dipToScreenPoint(screenPoint(display.bounds, item));
+    const round = screenPoint(native, item);
     assert.ok(
       Math.abs(round.x - at.x) <= Math.ceil(native.width / 2000) + 1 &&
         Math.abs(round.y - at.y) <= Math.ceil(native.height / 2000) + 1,
@@ -389,7 +391,7 @@ async function check(display, index, state = false, infer = null) {
         },
         async press({ x, y }) {
           const { x: px, y: py } = full
-            ? screen.dipToScreenPoint(screenPoint(display.bounds, { x, y }))
+            ? screenPoint(native, { x, y })
             : {
                 x: at.x - cx + Math.round((800 * x) / 1000),
                 y: at.y - cy + Math.round((480 * y) / 1000),

@@ -112,8 +112,7 @@ function createShare(find) {
   };
 }
 
-// Normalize in the chosen display's logical coordinates first. Electron
-// converts the absolute point to physical coordinates exactly once.
+// Round on the requested grid and keep the result inside the chosen display.
 function screenPoint(bounds, point) {
   const offset = (value, length) =>
     Math.min(length - 1, Math.max(0, Math.round((value * length) / 1000)));
@@ -122,4 +121,23 @@ function screenPoint(bounds, point) {
     y: bounds.y + offset(point.y, bounds.height),
   };
 }
-module.exports = { createShare, primarySource, WorkScreen, screenPoint };
+// The bar and visibility checks use DIPs. A Windows input and both
+// overlays share one rounded pixel in the native monitor rectangle.
+function displayTarget(bounds, point, pixels) {
+  const at = screenPoint(bounds, point);
+  if (pixels === undefined) return { at, input: at };
+  if (!pixels) throw Error("Paused · The target changed. Ask again.");
+  const input = screenPoint(pixels, point);
+  return {
+    at,
+    input,
+    anchor: { x: input.x - pixels.x, y: input.y - pixels.y },
+  };
+}
+module.exports = {
+  createShare,
+  primarySource,
+  WorkScreen,
+  screenPoint,
+  displayTarget,
+};

@@ -127,6 +127,7 @@ function quartz() {
 function windows() {
   const lib = ffi.load("user32.dll");
   const move = lib.func("int SetCursorPos(int, int)");
+  const cursor = lib.func("int GetCursorPos(void *)");
   const mouse = lib.func(
     "void mouse_event(uint32_t, uint32_t, uint32_t, uint32_t, uintptr_t)",
   );
@@ -244,6 +245,12 @@ function windows() {
     waitForEnterRelease: (options) => waitForEnterRelease(held, options),
     move: (p) => {
       if (!move(p.x, p.y)) throw Error("Windows could not move the pointer.");
+    },
+    cursorPixels() {
+      const current = Buffer.alloc(8);
+      if (!cursor(current))
+        throw Error("Paused · The target changed. Ask again.");
+      return { x: current.readInt32LE(0), y: current.readInt32LE(4) };
     },
     // Keep the pointer on one spot for a moment. A click goes wherever it is
     // when the app gets to it, and a hand on the mouse would move that.

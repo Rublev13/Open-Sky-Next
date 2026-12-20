@@ -30,7 +30,10 @@ function desktop(platform) {
     press: (key) => state.keys.push([state.focus, key]),
     // A Mac gets a list of key events.
     type: (text) => state.keys.push([state.focus, [text].flat().join("")]),
-    ...(platform === "win32" && { active: () => state.focus }),
+    ...(platform === "win32" && {
+      active: () => state.focus,
+      cursorPixels: () => ({ x: state.x, y: 500 }),
+    }),
     ...(platform === "linux" && { keyboardTarget: async () => state.focus }),
   };
   const ipcMain = new EventEmitter();

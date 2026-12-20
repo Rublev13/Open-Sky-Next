@@ -34,12 +34,12 @@ function drawLine(el, x, y, w, h) {
 // Opensky's own pointer, the peak of its logo. The tip is the exact place. It
 // glides there from where it last was, and dips as it presses.
 let peak;
-function movePointer({ x, y, slow }) {
-  const at = `translate(${(x * innerWidth) / 1000}px, ${(y * innerHeight) / 1000}px)`;
+function movePointer(step) {
+  const { x, y } = overlayPoint(step);
+  const at = `translate(${x}px, ${y}px)`;
   if (!peak?.isConnected) {
     peak = document.createElement("div");
-    peak.innerHTML =
-      '<svg viewBox="12 20 102 80"><path d="M18 87 65 29q4-5 7 1l37 57-38-24z"/></svg>';
+    peak.append(pointer(102));
     peak.className = "pointer";
     // Install the initial transform before the first style resolution.
     // Otherwise Chromium can start the transition from the screen origin.
@@ -49,7 +49,7 @@ function movePointer({ x, y, slow }) {
     void peak.offsetWidth;
     peak.style.removeProperty("transition");
   }
-  peak.className = slow ? "pointer slow" : "pointer";
+  peak.className = step.slow ? "pointer slow" : "pointer";
   peak.style.transform = at;
 }
 function tapPointer() {
@@ -73,12 +73,9 @@ sky.on("mark", (s) => {
     return;
   }
   const el = add(s.action);
+  if (s.action === "label") return placeLabel(el, s);
   const x = (s.x * innerWidth) / 1000;
   const y = (s.y * innerHeight) / 1000;
-  if (s.action === "label") {
-    place(el, x, y, 0, 0);
-    return placeLabel(el, s);
-  }
   const w = ((s.w || 0) * innerWidth) / 1000;
   const h = ((s.h || 0) * innerHeight) / 1000;
   if (s.action === "line") drawLine(el, x, y, w, h);

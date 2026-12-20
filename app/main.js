@@ -170,7 +170,7 @@ const {
 } = require("./controls/review");
 const { paste } = require("./paste");
 const { portalDisplay, portalSource, gnomeWindow } = require("./gnome");
-const { createShare, WorkScreen, screenPoint } = require("./share");
+const { createShare, WorkScreen, displayTarget } = require("./share");
 const {
   screenCommand,
   resolveScreen,
@@ -1565,8 +1565,12 @@ const cursor = () =>
 const ownPointer = !linux;
 const pointer = new Pointer({
   driver,
-  cursor: () => screen.getCursorScreenPoint(),
-  toScreen: (p) => (mac ? p : screen.dipToScreenPoint(p)),
+  // Borrow, send and restore in the same units. Windows cannot represent
+  // every physical pixel using an integer DIP, including the home position.
+  cursor: () =>
+    process.platform === "win32"
+      ? driver.cursorPixels()
+      : screen.getCursorScreenPoint(),
 });
 const tookMouse = (from, to) =>
   !ownPointer && movedDuringAction(config.pointerMode, from, to);
@@ -1702,8 +1706,18 @@ async function takeMedia(kind, arg) {
     ui("media", { id, kind, arg, fresh: driver.gnome && kind === "record" });
   });
 }
+function inputPixels(bounds) {
+  if (process.platform !== "win32") return;
+  const pixels = windowsBounds(bounds);
+  if (!pixels) throw Error(needsFocus);
+  return pixels;
+}
 function mark(s) {
   if (!overlay || overlay.isDestroyed()) return;
+  if (s.action === "label") {
+    const { bounds } = shared();
+    s = { ...s, anchor: displayTarget(bounds, s, inputPixels(bounds)).anchor };
+  }
   if (!overlay.isVisible()) placeWindow(overlay, shared().bounds);
   overlay.showInactive();
   overlay.webContents.send("mark", s);
@@ -1716,7 +1730,7 @@ function mark(s) {
 let pointing = false,
   pointerTimer,
   unseen;
-async function showPointer({ x, y }) {
+async function showPointer({ x, y }, anchor) {
   if (!overlay || overlay.isDestroyed()) return;
   clearTimeout(pointerTimer);
   clearTimeout(clearMarks);
@@ -1725,7 +1739,7 @@ async function showPointer({ x, y }) {
   overlay.setContentProtection(true);
   overlay.showInactive();
   const slow = !!config.slow;
-  overlay.webContents.send("mark", { action: "pointer", x, y, slow });
+  overlay.webContents.send("mark", { action: "pointer", x, y, slow, anchor });
   await delay(slow ? 720 : 220);
 }
 function tapPointer() {
@@ -2064,6 +2078,18 @@ async function execute(steps, localOnly, resolveStep, scope) {
     away = false;
   let last = await cursor(),
     result = "";
+  let pixels, lastInput;
+  function verifyPixels() {
+    if (!pixels) return;
+    const now = inputPixels(bounds);
+    if (
+      now.x !== pixels.x ||
+      now.y !== pixels.y ||
+      now.width !== pixels.width ||
+      now.height !== pixels.height
+    )
+      throw Error(needsFocus);
+  }
   const check = async (reviewed = false) => {
     if (token !== epoch) throw Error("Cancelled");
     // The question just closed. Its app may not have the keyboard back yet.
@@ -2071,6 +2097,7 @@ async function execute(steps, localOnly, resolveStep, scope) {
     if (split && physical && (await guard.otherScreen()) !== away)
       throw Error(needsFocus);
     const current = await cursor();
+    verifyPixels();
     if (reviewed && !ownPointer) last = current;
     if (token !== epoch) throw Error("Cancelled");
     if (
@@ -2083,6 +2110,7 @@ async function execute(steps, localOnly, resolveStep, scope) {
   };
   for (const [index, step] of steps.entries()) {
     away = background = physical = false;
+    pixels = undefined;
     let s = step;
     if (resolveStep) {
       await check();
@@ -2094,6 +2122,23 @@ async function execute(steps, localOnly, resolveStep, scope) {
     const a = s.action;
     if (token !== epoch) throw Error("Cancelled");
     const pointerInput = a.includes("click") || a === "scroll";
+    if (pointerInput || a === "move") pixels = inputPixels(bounds);
+    // Only a single, locally matched command may choose this fallback.
+    // Model coordinates, review, workflows and the CLI keep their own targets.
+    const wheel =
+      process.platform === "win32" &&
+      localOnly &&
+      !resolveStep &&
+      steps.length === 1 &&
+      a === "scroll" &&
+      s.x == null
+        ? require("./windows-scroll").bindWheel(
+            require("./windows-state").native(),
+            frontNow(),
+            pixels,
+            driver,
+          )
+        : null;
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
     if (voice && ownPointer && driver.typing()) guard.concurrent = true;
     // Launching a single explicitly named application sends no input to
@@ -2123,6 +2168,7 @@ async function execute(steps, localOnly, resolveStep, scope) {
       if (away == null) throw Error(needsFocus);
       if (
         pointerInput &&
+        !wheel &&
         s.x == null &&
         (last.x < bounds.x ||
           last.y < bounds.y ||
@@ -2141,8 +2187,10 @@ async function execute(steps, localOnly, resolveStep, scope) {
     // model clicks that omitted a position. Explicit built-in commands keep
     // their existing behavior, including the local scroll shortcut.
     if (!localOnly && a.includes("click") && s.x == null) {
-      const x = ((last.x - bounds.x) * 1000) / bounds.width,
-        y = ((last.y - bounds.y) * 1000) / bounds.height;
+      const area = pixels ?? bounds;
+      const origin = pixels ? (lastInput ?? driver.cursorPixels()) : last;
+      const x = ((origin.x - area.x) * 1000) / area.width,
+        y = ((origin.y - area.y) * 1000) / area.height;
       if (!(x >= 0 && y >= 0 && x < 1000 && y < 1000))
         throw Error("Pointer outside the shared display.");
       s = { ...s, x, y };
@@ -2178,9 +2226,13 @@ async function execute(steps, localOnly, resolveStep, scope) {
       await stays?.();
     };
     // It arrives while the target is checked, and before any question.
-    const show = ownPointer && s.x != null && (a === "move" || pointerInput);
+    const position =
+      s.x != null && (a === "move" || pointerInput)
+        ? displayTarget(bounds, s, pixels)
+        : null;
+    const show = ownPointer && !!position;
     // On a Mac the overlay must not cover an AX target during validation.
-    let shown = show && !mac ? showPointer(s) : null;
+    let shown = show && !mac ? showPointer(s, position.anchor) : null;
     const before = localOnly
       ? {}
       : await guard.before(s, check, {
@@ -2295,29 +2347,42 @@ async function execute(steps, localOnly, resolveStep, scope) {
     }
     if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
       throw Error("Allow Accessibility in Settings to control apps.");
-    const p =
-      s.x != null && (a === "move" || pointerInput) && screenPoint(bounds, s);
+    if (wheel) {
+      await wheel(pointer, check, s.dy);
+      continue;
+    }
+    const p = position?.at;
     if (ownPointer && (a === "move" || pointerInput)) {
       // Without a place, it means where the person is pointing.
       const at = p || (await check());
-      if (p) last = p;
+      const place = position?.input ?? pointer.cursor();
+      if (p) {
+        last = p;
+        lastInput = place;
+      }
       await shown;
       await check();
       if (pointerInput && visibility.park(at)) await delay(35);
       if (a.includes("click") && !localOnly) await guard.recheck(before, s);
       const send = (place) => {
+        if (token !== epoch) throw Error("Cancelled");
+        verifyPixels();
         if (a === "scroll") return driver.scroll(s.dy);
         tapPointer();
         return clicking(place);
       };
       if (p && pointerInput) {
-        await pointer.borrow(at, check, send);
+        await pointer.borrow(place, check, send);
         arrived = true;
       } else {
         await pointer.free(check);
         // Hovering only works while the real pointer stays there.
-        if (pointerInput) await send(pointer.toScreen(at));
-        else await driver.move(pointer.toScreen(at));
+        if (pointerInput) {
+          const current = pointer.cursor();
+          if (current.x !== place.x || current.y !== place.y)
+            throw Error(needsFocus);
+          await send(place);
+        } else await driver.move(place);
       }
     } else if (p) {
       const start = last;

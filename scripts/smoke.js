@@ -949,17 +949,21 @@ app
       [[500,400],[0,0],[1000,1000],[5,998],[995,1]].every(([x,y])=>{
         const el=document.createElement("div");
         el.className="mark label";
-        el.style.left=x/10+"vw";
-        el.style.top=y/10+"vh";
         document.body.append(el);
         placeLabel(el,{x,y,text:"Start timer"});
-        const label=el.firstChild.getBoundingClientRect();
-        const inside=label.left>=7 && label.right<=innerWidth-7 &&
-          label.top>=7 && label.bottom<=innerHeight-7;
-        const visible=label.bottom<y*innerHeight/1000 ||
-          label.top>y*innerHeight/1000;
+        function fits(){
+          const label=el.firstChild.getBoundingClientRect();
+          const inside=label.left>=7 && label.right<=innerWidth-7 &&
+            label.top>=7 && label.bottom<=innerHeight-7;
+          const visible=label.bottom<y*innerHeight/1000 ||
+            label.top>y*innerHeight/1000;
+          return inside && visible;
+        }
+        const arriving=fits();
+        for(const animation of el.getAnimations())animation.finish();
+        const settled=fits();
         el.remove();
-        return inside && visible;
+        return arriving && settled;
       })`),
     );
     // Opensky's own pointer: one at a time, with its tip on the exact place.
@@ -991,6 +995,7 @@ app
     assert.equal(tip[0], 1);
     assert(Math.hypot(tip[1], tip[2]) < 4, "The tip is off by " + tip.slice(1));
     overlay.webContents.send("clear");
+    await require("./check-overlay-pixels").checkOverlay(overlay);
     // Level and upright lines are thinner than their stroke. Don't clip them.
     const line = { action: "line", x: 300, y: 300 };
     overlay.webContents.send("mark", { ...line, w: 400, h: 1 });

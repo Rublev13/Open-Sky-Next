@@ -94,6 +94,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       state.sent.push([state.front, text]);
       state.onType?.(text);
     },
+    cursorPixels: () => ({ x: 500, y: 500 }),
     move() {},
     click: () => {
       state.sent.push(["click"]);
@@ -157,7 +158,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       native: () => {
         const snap = (id) => ({
           id,
-          pid: 188,
+          pid: state.wheelPid ?? 188,
           display: 1,
           app: state.windowApp || "calculator",
           state: state.windowState || "normal",
@@ -167,7 +168,9 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         return {
           display: () => 1,
           bounds: (rect) => (state.monitor ? state.monitor(rect) : rect),
-          foreground: () => "calc",
+          foreground: () => (state.window ? state.front : "calc"),
+          client: () => state.window,
+          rootAt: (at) => state.over?.(at),
           snapshot: snap,
           windows: () => [snap("calc")],
           close(id, pid) {
@@ -278,7 +281,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       visibility = { park: () => false, restore() {} };
       overlay = { isDestroyed: () => false, isVisible: () => true, hide() {},
         setBounds() {}, showInactive() {}, setContentProtection() {},
-        webContents: { send: (_, mark) => mark && state.marks.push(mark.text) } };
+        webContents: { send: (_, mark) => {if(mark){ state.marks.push(mark.text); (state.marked??=[]).push(mark); }} } };
       guard.read = async () => String(state.frame);
       guard.delay = delay;
       live = { rate: 16000, interrupt: cancel, close() {},
@@ -309,6 +312,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
           workScreen.choose(id);
           guard.access.focus = async () => state.focused?.();
         },
+        pointerClock() { pointer.delay = delay; },
         screenOptions: () => workScreen.options(),
         runDisconnected(text) {
           live = null;
@@ -1289,6 +1293,171 @@ test("a foreground click uses the chosen screen, even with a negative origin", a
   desk.driver.click = (point) => desk.sent.push(point);
   await desk.api.act([click], true);
   assert.deepEqual(desk.sent, [{ x: -500, y: 500 }]);
+});
+
+test("the foreground driver, label and moving pointer agree at 150%", async (t) => {
+  const desk = working(t);
+  const native = { x: 0, y: 0, width: 2560, height: 1440 };
+  desk.toPixels = () => ({ ...native, width: 2561 });
+  desk.monitor = () => native;
+  const point = { x: 790, y: 10 };
+  const expected = { x: 2022, y: 14 };
+  const moved = [];
+  let pos = { x: 1000, y: 720 };
+  desk.driver.cursorPixels = () => pos;
+  desk.driver.move = (p) => {
+    moved.push(p);
+    pos = p;
+  };
+  desk.driver.click = (p) => desk.sent.push(p);
+  await desk.api.act([{ action: "label", text: "Here", ...point }], true);
+  await desk.api.act([{ action: "click", ...point }], true);
+  assert.deepEqual(desk.sent, [expected]);
+  assert.deepEqual(moved, [expected, { x: 1000, y: 720 }]);
+  assert.deepEqual(
+    desk.marked.filter((m) => m.action !== "tap").map((m) => m.anchor),
+    [expected, expected],
+  );
+  desk.monitor = () => null;
+  await assert.rejects(
+    desk.api.act([{ action: "click", ...point }], true),
+    /Paused/,
+  );
+  assert.deepEqual(desk.sent, [expected]);
+});
+
+test("an implicit click retains the exact foreground pixel across review", async (t) => {
+  const desk = working(t);
+  const target = { x: 1001, y: 799 };
+  let pos = target;
+  const approval = { x: 512, y: 318 };
+  desk.toPixels = () => ({ x: 0, y: 0, width: 1500, height: 1500 });
+  desk.driver.cursorPixels = () => pos;
+  desk.driver.move = (p) => {
+    pos = p;
+  };
+  desk.driver.click = (p) => {
+    desk.sent.push(p);
+    desk.frame++;
+  };
+  desk.onAnswer = () => {
+    pos = approval;
+  };
+  await desk.api.look();
+  await desk.api.act([{ action: "click" }]);
+  assert.equal(desk.asked, true);
+  assert.deepEqual(desk.sent, [target]);
+  assert.deepEqual(pos, approval);
+});
+
+test("a stale physical monitor rectangle blocks an approved pointer action", async (t) => {
+  const desk = working(t);
+  desk.monitor = (rect) => rect;
+  desk.onAnswer = () => {
+    desk.monitor = (rect) => ({ ...rect, x: rect.x + 1 });
+  };
+  await desk.api.look();
+  await assert.rejects(desk.api.act([click]), /Paused/);
+  assert.deepEqual(desk.sent, []);
+});
+
+function scrolling(t) {
+  const desk = working(t);
+  desk.api.pointerClock();
+  desk.panel = { x: 22, y: 15 };
+  desk.here = desk.panel;
+  desk.window = { x: 40, y: 100, width: 800, height: 640 };
+  desk.driver.cursorPixels = () => desk.here;
+  desk.driver.move = (p) => {
+    desk.here = p;
+    desk.onMove?.();
+  };
+  desk.driver.scroll = (dy) => desk.sent.push([dy, desk.here]);
+  desk.over = (at) =>
+    at.x === desk.panel.x && at.y === desk.panel.y ? "bar" : "editor";
+  return desk;
+}
+test("a local wheel over the bar scrolls the shared foreground client with no click", async (t) => {
+  const desk = scrolling(t);
+  for (const dy of [-600, 600]) {
+    await desk.api.act([{ action: "scroll", dy }], true);
+    assert.deepEqual(desk.here, desk.panel);
+  }
+  assert.deepEqual(desk.sent, [
+    [-600, { x: 440, y: 420 }],
+    [600, { x: 440, y: 420 }],
+  ]);
+});
+test("local scroll preserves the chosen pane when the pointer is over it", async (t) => {
+  const desk = scrolling(t);
+  const pane = { x: 130, y: 404 };
+  desk.here = pane;
+  desk.onMove = () => assert.fail("the cursor was already in the document");
+  await desk.api.act([{ action: "scroll", dy: -200 }], true);
+  assert.deepEqual(desk.sent, [[-200, pane]]);
+});
+test("a local scroll clips the window to the shared screen", async (t) => {
+  const desk = scrolling(t);
+  desk.window = { x: -300, y: 100, width: 800, height: 640 };
+  await desk.api.act([{ action: "scroll", dy: -600 }], true);
+  assert.deepEqual(desk.sent, [[-600, { x: 250, y: 420 }]]);
+});
+for (const event of [
+  "covered",
+  "offscreen",
+  "switch",
+  "occluded",
+  "relocated",
+  "new pid",
+  "drag",
+  "stop",
+  "missed move",
+]) {
+  test("a local wheel sends nothing on " + event, async (t) => {
+    const desk = scrolling(t);
+    if (event === "covered") desk.over = () => "dialog";
+    if (event === "offscreen") desk.window.x = -1020;
+    if (event === "drag") desk.driver.pressing = () => true;
+    if (event === "missed move") desk.driver.move = () => {};
+    desk.onMove = () => {
+      desk.onMove = null;
+      if (event === "switch") desk.front = "other";
+      if (event === "occluded") desk.over = () => "menu";
+      if (event === "relocated") desk.window = { ...desk.window, y: 90 };
+      if (event === "new pid") desk.wheelPid = 321;
+      if (event === "stop") desk.api.stop();
+    };
+    await assert.rejects(desk.api.act([{ action: "scroll", dy: -600 }], true));
+    assert.deepEqual(desk.sent, []);
+  });
+}
+
+for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  test(
+    provider +
+      " scrolls a spoken request in the foreground without a model, click or microphone restart",
+    async (t) => {
+      const desk = scrolling(t);
+      await desk.api.startSpeech(provider);
+      await say(desk, "Прокрути вверх.", 45);
+      await say(desk, "Прокрути вниз.", 45);
+      assert.deepEqual(desk.sent, [
+        [-600, { x: 440, y: 420 }],
+        [600, { x: 440, y: 420 }],
+      ]);
+      assert.deepEqual(ends(desk), ["done", "done"]);
+      assert.equal(desk.api.voice, true);
+      assert.equal(desk.frames + desk.remote, 0);
+      desk.api.stop();
+    },
+  );
+}
+
+test("typing a short Mandarin wheel phrase routes locally after focus returns", async (t) => {
+  const desk = scrolling(t);
+  await submit(desk, "往上滑");
+  assert.deepEqual(desk.sent, [[-600, { x: 440, y: 420 }]]);
+  assert.equal(desk.question, undefined);
 });
 
 // A 4K monitor at 225% cannot be represented by an integer DIP width.
