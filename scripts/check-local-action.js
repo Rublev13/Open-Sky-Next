@@ -40,7 +40,7 @@ function button(green) {
   );
 }
 
-async function checkButton([mode, value, programs], fixture) {
+async function checkButton([mode, value, programs], fixture, serverOptions) {
   assert.ok(
     (fixture && mode === "chatgpt") ||
       (value && ["lmstudio", "here", "ollama"].includes(mode)),
@@ -57,6 +57,7 @@ async function checkButton([mode, value, programs], fixture) {
                 process.arch,
           ),
           resolve(value),
+          serverOptions,
         )
       : null;
   const Client =
@@ -80,7 +81,14 @@ async function checkButton([mode, value, programs], fixture) {
     provider: mode === "lmstudio" ? "custom" : mode,
     baseUrl: "http://127.0.0.1:1234/v1",
     model: server ? model.id : value,
-    ...(server && { server: () => server.start() }),
+    ...(server && {
+      server: async () => {
+        const ready = !!server.url;
+        const url = await server.start();
+        if (!ready) report("Server healthy");
+        return url;
+      },
+    }),
     ...((fixture || desktop) && {
       decode: (data) => {
         const image = require("electron").nativeImage.createFromDataURL(data);
