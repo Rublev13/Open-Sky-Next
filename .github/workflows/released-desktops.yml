@@ -1,0 +1,142 @@
+name: Launch released desktops
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+# Only public releases with a manifest already checked into main.
+# Each job uses an empty profile on a disposable hosted desktop.
+jobs:
+  launch:
+    if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main'
+    name: Open released ${{ matrix.package }} · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, package: win-x64.zip }
+          - { runner: macos-15, package: mac-arm64.dmg }
+          - { runner: macos-15-intel, package: mac-x64.dmg }
+          - { runner: ubuntu-22.04, package: linux-x64.AppImage }
+          - { runner: ubuntu-24.04, package: linux-amd64.deb }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the public package and compare to the repository checksum
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="Open-Sky-Next-$version-$PACKAGE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$file"
+          wanted="$(awk -v file="$file" '$2 == file { print $1 }' "docs/checksums/v$version.txt")"
+          [[ "$wanted" =~ ^[0-9a-f]{64}$ ]]
+          curl -fsSL --proto '=https' --retry 4 --retry-all-errors --connect-timeout 20 --max-time 300 "$url" -o "$PACKAGE"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            echo "$wanted  $PACKAGE" | shasum -a 256 -c -
+          else
+            echo "$wanted  $PACKAGE" | sha256sum -c -
+          fi
+      - name: Edit a Chrome phrase and skip practice with Windows UI Automation
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'released'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          tar.exe -xf win-x64.zip -C $root
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\scripts\check-command-editor.ps1 -Root $root
+          .\scripts\check-command-editor.ps1 -Root $root -Practice
+      - name: Copy from DMG, verify signature and find the visible settings window
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          volume="$(mktemp -d)"
+          root="$(mktemp -d)"
+          bundle="$root/Open Sky Next.app"
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$PACKAGE"
+          ditto "$volume/Open Sky Next.app" "$bundle"
+          hdiutil detach "$volume"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          exe="$bundle/Contents/MacOS/Open Sky Next"
+          test "$(lipo -archs "$exe")" = "$(uname -m)"
+          profile="$(mktemp -d)"
+          echo '{"onboarded":true,"voice":false,"autoListen":false,"automaticUpdates":false,"asksLess":true}' > "$profile/preferences.json"
+          # Read only bounds and owner metadata from the Window Server.
+          cat > "$root/visible.swift" <<'SWIFT'
+          import Foundation
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          for _ in 1...30 {
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+              for item in windows where item[kCGWindowOwnerPID as String] as? Int == pid {
+                  guard let bounds = item[kCGWindowBounds as String] as? [String: Any],
+                        let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
+                        width > 200 && height > 120 else { continue }
+                  print("Settings window for test PID \(pid) is visible at \(width) × \(height)")
+                  exit(0)
+              }
+              Thread.sleep(forTimeInterval: 1)
+          }
+          exit(1)
+          SWIFT
+          swiftc "$root/visible.swift" -o "$root/visible"
+          "$exe" --user-data-dir="$profile" --settings &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          "$root/visible" "$pid"
+          sleep 2
+          kill -0 "$pid"
+      - name: Launch AppImage via FUSE or the installed Debian package on X11
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          sudo -n apt-get update -qq
+          if [[ "$PACKAGE" == *.AppImage ]]; then
+            sudo -n apt-get install -y --no-install-recommends xdotool
+            test -c /dev/fuse
+            chmod +x "$PACKAGE"
+            executable="$PWD/$PACKAGE"
+          else
+            sudo -n apt-get install -y --no-install-recommends xdotool "./$PACKAGE"
+            executable="$(command -v open-sky-next)"
+          fi
+          xvfb-run -a bash -euo pipefail -s -- "$executable" <<'RUN_APP'
+          profile="$(mktemp -d)"
+          echo '{"onboarded":true,"voice":false,"autoListen":false,"automaticUpdates":false,"asksLess":true}' > "$profile/preferences.json"
+          "$1" --user-data-dir="$profile" --settings &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in {1..30}; do
+            sleep 1
+            kill -0 "$pid"
+            if xdotool search --onlyvisible --name '^Open Sky Next$' getwindowgeometry; then
+              if [[ "$1" == *.AppImage ]]; then
+                grep -E ' /[^ ]*/\.mount_[^ ]+ fuse' /proc/mounts
+              fi
+              sleep 2
+              kill -0 "$pid"
+              echo "Visible application window from $1"
+              exit 0
+            fi
+          done
+          echo "No visible window from $1" >&2
+          exit 1
+          RUN_APP
+          if [[ "$PACKAGE" == *.deb ]]; then
+            sudo -n apt-get remove -y open-sky-next
+            test ! -e /usr/bin/open-sky-next
+          fi
