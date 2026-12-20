@@ -616,6 +616,45 @@ test("a second press while voice connects opens no extra microphone", async () =
   assert.equal(stopped, 1);
 });
 
+test("Carry on before the first transcript keeps the current microphone and waits for fresh speech", async () => {
+  const { get, ui, sent, submit, processors } = loadBar();
+  await submit();
+  await ui("busy", true);
+  await ui("end", { kind: "paused", text: "Paused. You took over." });
+  await ui("busy", false);
+  assert.equal(get("carry").hidden, false);
+  sent.length = 0;
+  get("carry").onclick();
+  assert.deepEqual(sent, [["next", "carry"]]);
+  // The main process has no earlier request to replay.
+  await ui("listen");
+  assert.equal(get("carry").hidden, true);
+  assert.equal(get("wave").hidden, false);
+  assert.equal(get("stop").hidden, false);
+  assert.equal(processors.length, 1);
+  await ui("partial", "new request");
+  await ui("listen");
+  assert.equal(get("words").textContent, "new request");
+  assert.equal(processors.length, 1);
+  assert.deepEqual(sent, [["next", "carry"]]);
+  await ui("reset");
+});
+
+test("a listen signal never dismisses a review or a busy request on an active microphone", async () => {
+  const { get, ui, submit, processors } = loadBar();
+  await submit();
+  await ui("busy", true);
+  await ui("status", "Reading");
+  await ui("listen");
+  assert.equal(get("words").textContent, "Reading");
+  await ui("review", true);
+  await ui("listen");
+  assert.equal(get("wave").hidden, true);
+  assert.equal(get("carry").hidden, true);
+  assert.equal(processors.length, 1);
+  await ui("reset");
+});
+
 test("the bar takes a new request after someone took over", async () => {
   const pause = async () => {
     const bar = loadBar();

@@ -9,10 +9,11 @@ const visibility = require("../app/visibility");
 const { Subscription } = require("../app/codex");
 const { setImmediate: tick } = require("node:timers/promises");
 
-// Run the real request, review and input code on a simulated Windows desktop.
+// Run the real request, review and input code on a simulated desktop.
+// The Linux fixtures below share the clock and the voice provider stubs.
 // Time only passes while Opensky waits, so every race here happens every time.
 const [ENTER, SHIFT, CTRL, A, N] = [13, 16, 17, 65, 78];
-function desktop(t, { locale = "en", gap = 8 } = {}) {
+function desktop(t, { locale = "en", gap = 8, session } = {}) {
   const state = {
     now: 0,
     gap, // How long Windows names no window while another one takes over.
@@ -125,9 +126,15 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
   state.send = (name, ...args) => ipcMain.emit(name, event, ...args);
   state.invoke = (name, ...args) => handlers.get(name)(event, ...args);
   const bounds = { x: 0, y: 0, width: 1000, height: 1000 };
+  const position = () => ({ x: state.x ?? 500, y: 500 });
   const mocks = {
     electron: {
-      app: { requestSingleInstanceLock: () => false, quit() {}, on() {} },
+      app: {
+        requestSingleInstanceLock: () => false,
+        commandLine: { appendSwitch() {} },
+        quit() {},
+        on() {},
+      },
       shell: { openExternal: async (url) => state.opened.push(url) },
       ipcMain,
       globalShortcut: {
@@ -138,7 +145,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       screen: {
         getPrimaryDisplay: () => ({ id: 1, bounds }),
         getAllDisplays: () => state.displays ?? [{ id: 1, bounds }],
-        getCursorScreenPoint: () => ({ x: 500, y: 500 }),
+        getCursorScreenPoint: position,
         dipToScreenPoint: (point) => point,
         dipToScreenRect: (_, rect) => state.toPixels?.(rect) ?? rect,
       },
@@ -155,6 +162,18 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
       },
     },
     "./native": driver,
+    "./linux": {
+      linux: () =>
+        Object.assign(driver, {
+          gnome: session === "GNOME",
+          portal: { bounds },
+          cursor: position,
+          ready: () => true,
+          monitor: async () => bounds,
+          async release() {},
+          async open() {},
+        }),
+    },
     "./windows-state": {
       native: () => {
         const snap = (id) => ({
@@ -358,6 +377,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         barMouse: (type) => barMouse(null, { type }),
         set busy(value) { busy = value; },
         get voice() { return voice; },
+        get pending() { return busy && !request; },
         get resumeId(){return typedVoice?.id;},
         disableAutomatic(){config.autoListen=false;},
       };`,
@@ -373,7 +393,11 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
   );
   const api = boot(
     (name) => mocks[name] ?? load(name),
-    { platform: "win32", env: {}, argv: [] },
+    {
+      platform: session ? "linux" : "win32",
+      env: {},
+      argv: session === "GNOME" ? ["--ozone-platform=x11"] : [],
+    },
     Object.assign(state, { bar, locale }),
     () => {},
     (tick, ms) => {
@@ -433,6 +457,52 @@ async function focusDuringSpeech(desk, transcript, input = "") {
   await tick();
 }
 for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  for (const session of ["GNOME", "X11"])
+    test(
+      session +
+        " " +
+        provider +
+        " can listen after an interrupted first transcript",
+      async (t) => {
+        const d = desktop(t, { session, locale: "ru" });
+        const client = await d.api.startSpeech(provider);
+        const recognition = Promise.withResolvers();
+        let started = false;
+        const recognize = client.speech.recognize;
+        client.speech.recognize = (...args) => {
+          started = true;
+          return recognize(...args);
+        };
+        await say(d, recognition.promise, 45);
+        await d.pass(200);
+        assert.ok(started && d.api.pending);
+        assert.equal(d.barFocused, false);
+        await d.tick();
+        d.x = 700;
+        await d.tick();
+        await tick();
+        assert.deepEqual(ends(d), ["note"]);
+        assert.match(d.ended[0].text, /Слушаю/i);
+        assert.ok(d.api.voice && !d.api.pending && !client.closed);
+        // The late result must not operate on the document. Only the two
+        // fresh utterances below are allowed to send page keys.
+        recognition.resolve("Страница вниз.");
+        await tick();
+        await tick();
+        assert.deepEqual(d.sent, []);
+        await say(d, "Страница вниз.", 45);
+        await say(d, "Страница вверх.", 45);
+        assert.deepEqual(d.sent, [
+          ["next", "pagedown"],
+          ["next", "pageup"],
+        ]);
+        assert.equal(d.remote + d.frames, 0);
+        assert.equal(d.api.voice, true);
+        d.api.stop();
+        assert.equal(d.api.voice, false);
+      },
+    );
+
   test(
     provider +
       " asks for the missing voice target and accepts the next complete request",

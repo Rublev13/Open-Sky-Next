@@ -167,6 +167,27 @@ test("the portal confirms movement before allowing a click", (t) => {
   );
 });
 
+test("page navigation on GNOME stays separate from pointer scrolling", async (t) => {
+  const driver = linux({
+    XDG_CURRENT_DESKTOP: "GNOME",
+    WAYLAND_DISPLAY: "wayland-test",
+  });
+  const sent = [];
+  t.mock.method(driver.portal, "call", async (op, params) => {
+    sent.push({ op, ...params });
+  });
+  await driver.scroll(600);
+  await driver.press("pagedown");
+  await driver.press("pageup");
+  await driver.scroll(-600);
+  assert.deepEqual(sent, [
+    { op: "scroll", steps: 6 },
+    { op: "press", keys: [0xff56] },
+    { op: "press", keys: [0xff55] },
+    { op: "scroll", steps: -6 },
+  ]);
+});
+
 test("share once, remember the permission and reuse the session", async () => {
   const fake = helper({});
   const driver = gnome({ spawn: fake.spawn });

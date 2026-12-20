@@ -1545,6 +1545,20 @@ app
     bar.webContents.send("ui", "review", false);
     await check('voice && audioReady && mode === "listening"');
     console.log("Gemini PCM scheduling and silence on review passed");
+    const activeCalls = voiceCalls;
+    bar.webContents.send("ui", "end", {
+      kind: "paused",
+      text: "Paused. You took over.",
+    });
+    await check('voice && mode === "paused" && !$("carry").hidden');
+    // The test replaces the voice handler above. Deliver the empty-request
+    // response without replaying a command left by an earlier scenario.
+    bar.webContents.send("ui", "listen");
+    await check(
+      'voice && audioReady && mode === "listening" && $("carry").hidden && !$("stop").hidden',
+    );
+    assert.equal(voiceCalls, activeCalls);
+    console.log("Carry on before a transcript kept the existing microphone");
     // Typing instead stops listening, and no letter gets lost.
     await run(
       'document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }))',

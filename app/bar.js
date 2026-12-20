@@ -733,6 +733,12 @@ sky.on("ui", async (name, data) => {
       break;
     case "listen":
       if (!voice) beginVoice(false, data);
+      else if (mode === "paused" && !busy && data === undefined) {
+        // Carry on without a transcript. Reuse this stream and wait for
+        // new words. Never send or repeat the interrupted request.
+        waiting = false;
+        show("listening");
+      }
       break;
     case "modelChosen":
       pendingChoice = data;

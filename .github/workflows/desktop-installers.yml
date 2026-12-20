@@ -54,14 +54,15 @@ jobs:
       - name: Verify the single-click fallback on a disposable Windows desktop
         if: runner.os == 'Windows'
         run: npm run test:windows-button -- --hosted-click
-      - name: Exercise X11 keyboard modifiers on a private display
+      - name: Exercise keyboard modifiers and scroll a GTK3 document on private X11 displays
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
           sudo -n apt-get update -qq
-          sudo -n apt-get install -y --no-install-recommends xdotool
+          sudo -n apt-get install -y --no-install-recommends xdotool python3-gi gir1.2-gtk-3.0
           xvfb-run -a node scripts/start.js scripts/check-x11.js
+          xvfb-run -a node scripts/check-gtk-pages.js
 
   local-model:
     if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main' && inputs.target == 'local-model'
