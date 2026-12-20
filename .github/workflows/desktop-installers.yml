@@ -1,0 +1,51 @@
+name: Build desktop installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Manual builds produce reviewable artifacts. Only the maintainer publishes them.
+jobs:
+  installers:
+    if: github.repository == 'Rublev13/Open-Sky-Next' && github.ref == 'refs/heads/main'
+    name: Installer · ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: linux-x64, runner: ubuntu-22.04 }
+          - { label: mac-arm64, runner: macos-15 }
+          - { label: mac-x64, runner: macos-15-intel }
+          - { label: win-x64, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/check-lockfile.js
+      - run: npm ci --ignore-scripts
+      - run: npm run audit:deps
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-audit
+          npm_config_maxsockets: ${{ runner.os == 'Windows' && '1' || '15' }}
+      - run: npm run check
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke
+      - if: runner.os != 'Linux'
+        run: npm run smoke
+      - name: Build and verify installers
+        run: npm run dist:installers -- ${{ matrix.label }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-${{ matrix.label }}
+          path: dist/verified/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
