@@ -168,20 +168,54 @@ function placeWindow(win, bounds, platform = process.platform) {
   )
     win.setBounds(bounds);
 }
+// Allow only one native size correction per bar. Electron can still move
+// or expand it immediately while the Windows worker is finishing.
+const corrections = new WeakMap();
 function placeBar(win, bounds, screen, driver) {
   placeWindow(win, bounds);
+  if (!driver.resizeBar) return;
+  const pending = corrections.get(win);
+  if (pending) {
+    pending.next = bounds;
+    pending.drag = null;
+    return;
+  }
   if (
-    !driver.resizeBar ||
     bounds.height !== compact.height ||
     win.getBounds().height <= bounds.height + 2
   )
     return;
   const { scaleFactor } = screen.getDisplayMatching(bounds);
-  driver.resizeBar(
-    win.getNativeWindowHandle(),
-    Math.round(bounds.width * scaleFactor),
-    Math.round(bounds.height * scaleFactor),
-  );
+  const handle = win.getNativeWindowHandle();
+  const current = { next: null, drag: null };
+  function dragging(_event, { x, y }) {
+    current.drag = { x, y };
+  }
+  win.on("will-move", dragging);
+  corrections.set(win, current);
+  function finish() {
+    corrections.delete(win);
+    win.off("will-move", dragging);
+    if ((!current.next && !current.drag) || win.isDestroyed()) return;
+    // Even SWP_NOMOVE can restore a stale origin if a newer setBounds
+    // overlaps the worker. Only manual moves emit will-move on Windows.
+    const actual = win.getBounds();
+    const next = { ...(current.next || bounds), ...current.drag };
+    if (Object.keys(next).some((key) => Math.abs(actual[key] - next[key]) > 2))
+      placeBar(win, next, screen, driver);
+  }
+  try {
+    driver.resizeBar(
+      handle,
+      Math.round(bounds.width * scaleFactor),
+      Math.round(bounds.height * scaleFactor),
+      finish,
+    );
+  } catch {
+    // If no worker is available, retain Electron's slightly taller bar.
+    corrections.delete(win);
+    win.off("will-move", dragging);
+  }
 }
 module.exports = {
   compact,

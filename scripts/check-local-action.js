@@ -69,7 +69,7 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
   const decoded = new Set();
   const start = Date.now();
   function report(message) {
-    if (desktop) console.log(Date.now() - start, "ms:", message);
+    if (!fixture) console.log(Date.now() - start, "ms:", message);
   }
   const actions = [];
   let waits = 0;
@@ -99,7 +99,10 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
       console.log("Selected model", id);
     },
     arm() {},
-    status() {},
+    status(message) {
+      if (message === "Checking the request…")
+        report("Classifying the request");
+    },
     cancel() {},
     frame: async () => {
       if (fixture) return fixture.frame(actions.length);
@@ -162,6 +165,7 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
       ),
       response.promise,
     ]);
+    report("Model turn completed");
     assert.equal(actions.length, 1, JSON.stringify({ actions, answer }));
     if (!fixture) assert.deepEqual([...seen], [0, 1]);
     if (desktop) {

@@ -7,6 +7,83 @@ const { tmpdir } = require("node:os");
 const assert = require("node:assert/strict");
 const { BarBounds, placeBar, placeWindow } = require("../app/bar-bounds");
 const { WorkScreen } = require("../app/share");
+// Optional, hidden Windows test. Exercise real size corrections on mixed
+// DPI displays, including several newer requests before the first settles.
+async function resizeBars(win, displays, driver) {
+  const wait = require("node:timers/promises").setTimeout;
+  let submitting = false;
+  let nested = 0,
+    pending = 0,
+    peak = 0,
+    corrections = 0,
+    checked = 0;
+  const onResize = () => {
+    if (submitting) nested++;
+  };
+  win.on("resize", onResize);
+  const observed = {
+    resizeBar(handle, width, height, finish) {
+      submitting = true;
+      corrections++;
+      peak = Math.max(peak, ++pending);
+      try {
+        driver.resizeBar(handle, width, height, (error, result) => {
+          pending--;
+          finish(error, result);
+        });
+      } finally {
+        submitting = false;
+      }
+    },
+  };
+  const show = (display, width, height) => {
+    const bounds = new BarBounds().place(
+      display.workArea,
+      null,
+      { width, height },
+      display,
+    );
+    placeBar(win, bounds, screen, observed);
+    return bounds;
+  };
+  async function check(display, bounds) {
+    for (let i = 0; pending && i < 200; i++) await wait(10);
+    assert.equal(pending, 0, "A resize worker failed to finish");
+    const actual = win.getBounds();
+    assert.equal(screen.getDisplayMatching(actual).id, display.id);
+    for (const key of ["x", "y", "width", "height"])
+      assert.ok(
+        Math.abs(actual[key] - bounds[key]) <= 2,
+        JSON.stringify({ actual, bounds }),
+      );
+    checked++;
+  }
+  const main = screen.getPrimaryDisplay();
+  for (const display of displays) {
+    for (let i = 0; i < 10; i++) {
+      await check(main, show(main, 240, 42));
+      await check(display, show(display, 220, 42));
+      await check(display, show(display, 321, 42));
+      await check(display, show(display, 420, 212));
+      await check(display, show(display, 231, 42));
+      show(display, 241, 42);
+      show(display, 227, 42);
+      await check(display, show(display, 337, 42));
+      show(display, 225, 42);
+      await check(main, show(main, 420, 280));
+    }
+  }
+  win.off("resize", onResize);
+  console.log("Hidden bar resize checks", {
+    checked,
+    corrections,
+    peak,
+    nested,
+  });
+  assert.equal(nested, 0, "Entered Electron from the foreign stack");
+  assert.ok(peak <= 1, "Overlapping size corrections");
+}
+
 app.setPath("userData", mkdtempSync(join(tmpdir(), "sky-display-")));
 app
   .whenReady()
@@ -132,6 +209,8 @@ app
         }
       }
     }
+    if (native && process.argv.includes("--resize"))
+      await resizeBars(win, screens.all(), driver);
     win.destroy();
     overlay.destroy();
     app.quit();

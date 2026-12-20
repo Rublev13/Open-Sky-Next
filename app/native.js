@@ -189,8 +189,20 @@ function windows() {
     // On a lower-DPI secondary screen the frameless bar can inherit the
     // primary's minimum tracking height. Resize only our own client area.
     // NOMOVE | NOZORDER | NOACTIVATE | NOSENDCHANGING
-    resizeBar(handle, width, height) {
-      resize(handle.readBigUInt64LE(), null, 0, 0, width, height, 0x416);
+    resizeBar(handle, width, height, finish) {
+      // SetWindowPos sends WM_SIZE to our own window before it returns.
+      // Let Windows dispatch it on Electron's regular UI stack, outside
+      // the alternate stack used for synchronous foreign calls.
+      resize.async(
+        handle.readBigUInt64LE(),
+        null,
+        0,
+        0,
+        width,
+        height,
+        0x416,
+        finish,
+      );
     },
     focus,
     // The taskbar has the keyboard for a moment while it moves between apps.
