@@ -120,12 +120,13 @@ jobs:
           set -euo pipefail
           node scripts/check-lockfile.js
           npm ci --ignore-scripts
-          run=()
+          # macOS Bash treats an empty array as unset with nounset enabled.
+          node_cmd=(node)
           case "$RUNNER_OS" in
             Windows) resources="$(cygpath -u "$RUNNER_TEMP")/released/resources" ;;
             macOS) resources="$RUNNER_TEMP/released/Open Sky Next.app/Contents/Resources" ;;
             Linux)
-              run=(xvfb-run -a)
+              node_cmd=(xvfb-run -a node)
               if [[ "$PACKAGE" == *.AppImage ]]; then
                 chmod +x "$PACKAGE"
                 "./$PACKAGE" --appimage-extract >/dev/null
@@ -141,7 +142,7 @@ jobs:
           test -f "$resources/app.asar"
           node scripts/check-gigaam.js "$resources/gigaam" --sample
           node scripts/check-whisper.js "$resources/whisper"
-          "${run[@]}" node scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
+          "${node_cmd[@]}" scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
       - name: Launch AppImage via FUSE or the installed Debian package on X11
         if: runner.os == 'Linux'
         shell: bash
