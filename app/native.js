@@ -151,7 +151,27 @@ function windows() {
   );
   // Page Up through the arrows and Delete share scan codes with the keypad.
   // Without the extended flag, Num Lock makes Windows release Shift around them.
-  const extended = new Set([33, 34, 35, 36, 37, 38, 39, 40, 46]);
+  // Keep the six media controls out of the model's chord grammar.
+  const media = {
+    mute: 0xad,
+    quieter: 0xae,
+    louder: 0xaf,
+    next: 0xb0,
+    previous: 0xb1,
+    play: 0xb3,
+  };
+  const extended = new Set([
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    46,
+    ...Object.values(media),
+  ]);
   function key(code, down, unicode = false) {
     const b = Buffer.alloc(40);
     b.writeUInt32LE(1);
@@ -232,6 +252,12 @@ function windows() {
     },
     scroll: (dy) => mouse(2048, 0, 0, -dy >>> 0, 0),
     key: (code, down) => key(code, down),
+    media(action) {
+      if (!Object.hasOwn(media, action))
+        throw Error("Unsupported media control");
+      key(media[action], true);
+      key(media[action], false);
+    },
     type(value) {
       for (let i = 0; i < value.length; i++)
         for (const down of [true, false]) key(value.charCodeAt(i), down, true);

@@ -40,7 +40,14 @@ async function photograph() {
   fs.mkdirSync(file("screens"), { recursive: true });
   const all = groups.flatMap((group) => group.items);
   for (const screen of all) {
-    if (wanted.length && !wanted.some((start) => screen.id.startsWith(start)))
+    if (
+      wanted.length &&
+      !wanted.some((start) =>
+        start.startsWith("=")
+          ? screen.id === start.slice(1)
+          : screen.id.startsWith(start),
+      )
+    )
       continue;
     current = screen.id;
     try {
@@ -117,6 +124,21 @@ app.whenReady().then(async () => {
     console.error(error);
     code = 1;
   }
-  fs.rmSync(profile, { recursive: true, force: true });
+  try {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    // Chromium can hold cache files until app.exit() on Windows. The
+    // temporary profile contains only the static prototype.
+    if (
+      !["EPERM", "EBUSY", "ENOTEMPTY"].includes(error.code) ||
+      process.platform !== "win32"
+    )
+      code = 1;
+    console.warn(
+      "Could not remove temporary design profile",
+      profile,
+      error.code,
+    );
+  }
   app.exit(code);
 });

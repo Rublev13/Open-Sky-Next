@@ -1,10 +1,14 @@
 {
   "name": "open-sky-next",
   "productName": "Open Sky Next",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "private": true,
   "description": "Control your desktop by voice or text",
   "author": "Open Sky Next contributors, Saad Kamal and Opensky contributors",
+  "contributors": [
+    "Rublev13 (https://github.com/Rublev13)",
+    "Codex (https://openai.com/codex/)"
+  ],
   "main": "app/main.js",
   "scripts": {
     "start": "node scripts/start.js",
@@ -12,6 +16,7 @@
     "test": "node --test",
     "pack": "npm run servers && electron-builder --dir --config.appId=app.openskynext.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"Open Sky Next Dev\"",
     "dist": "npm run servers && electron-builder",
+    "dist:installers": "npm run servers && node scripts/installer.js",
     "servers": "node scripts/whisper.js && node scripts/llama.js && node scripts/gigaam.js",
     "gigaam": "node scripts/gigaam.js",
     "test:gigaam": "node scripts/check-gigaam.js",
@@ -157,8 +162,10 @@
       ],
       "target": [
         "AppImage",
+        "deb",
         "tar.gz"
       ],
+      "maintainer": "Rublev13 <185630412+Rublev13@users.noreply.github.com>",
       "category": "Utility",
       "executableName": "open-sky-next",
       "files": [
@@ -172,6 +179,16 @@
         "packaging/omarchy/opensky.lua",
         "assets/icon.png"
       ]
+    },
+    "deb": {
+      "artifactName": "Open-Sky-Next-${version}-linux-amd64.deb",
+      "recommends": [
+        "xdotool",
+        "libsecret-1-0"
+      ]
+    },
+    "appImage": {
+      "artifactName": "Open-Sky-Next-${version}-linux-x64.AppImage"
     },
     "artifactName": "Open-Sky-Next-${version}-${os}-${arch}.${ext}",
     "extraResources": [

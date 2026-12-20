@@ -50,6 +50,12 @@ const aliases = {
 const windowsAliases = new Map([
   ["windows settings", "settings"],
   ["windows calculator", "calculator"],
+  ["окно калькулятора", "calculator"],
+  ["окно блокнота", "notepad"],
+  ["окно проводника", "files"],
+  ["new google chrome window", "new chrome window"],
+  ["a new chrome window", "new chrome window"],
+  ["a new google chrome window", "new chrome window"],
   ["microsoft calculator", "calculator"],
   ["windows notepad", "notepad"],
   ["windows explorer", "files"],
@@ -68,6 +74,9 @@ function appName(text, platform = process.platform) {
     .replace(/\.app$/, "");
   if (platform === "win32") {
     if (windowsAliases.has(name)) return windowsAliases.get(name);
+    const chrome =
+      /^(новое )?окно (?:(?:гугл|google)[ -]?)?(?:хрома?|chrome)$/.exec(name);
+    if (chrome) return chrome[1] ? "new chrome window" : "chrome";
     const system =
       /^(параметры|настройки|калькулятор|блокнот|проводник) (?:windows|виндовс|виндоус|винды)$/.exec(
         name,
@@ -285,11 +294,14 @@ const russianApps = new Map([
 ]);
 function spokenRussian(text) {
   return text
-    .replace(/^(?:опен ?скай|опэн ?скай|оупен ?скай)(?: некст)?,? /u, "")
+    .replace(
+      /^(?:(?:опен ?скай|опэн ?скай|оупен ?скай)(?: некст)?|опенская некст),? /u,
+      "",
+    )
     .replace(/^пожалуйста,? /, "")
     .replace(/,? пожалуйста$/, "")
     .replace(
-      /^((?:открой|открыть|запусти|запустить|сверни|свернуть|разверни|развернуть|восстанови|восстановить)),? (?:мне,? )?(?:пожалуйста,? )?(?:мне,? )?/,
+      /^((?:открой|открыть|запусти|запустить|сверни|свернуть|разверни|развернуть|восстанови|восстановить|закрой|закрыть|покажи|переключись)),? (?:мне,? )?(?:пожалуйста,? )?(?:мне,? )?/,
       "$1 ",
     );
 }
@@ -297,7 +309,7 @@ function russianApp(raw, platform) {
   const name = raw
     .replace(/^(?:программу|приложение) /, "")
     .replace(/^(?:«([^«»]+)»|"([^"]+)")$/, "$1$2")
-    .replace(/^(?:браузер )?(?:(?:google|гугл) )?(?=хром$|chrome$)/, "")
+    .replace(/^(?:браузер )?(?:(?:google|гугл)[ -])?(?=хром$|chrome$)/, "")
     .replace(/^майкрософт (?=ворд$|эксель$|эдж$|пауэрпоинт$)/, "");
   const folder = name.startsWith("папку ");
   const key = folder ? name.slice(6) : name;

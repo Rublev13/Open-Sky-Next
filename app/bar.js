@@ -570,6 +570,7 @@ async function listenOnOpen() {
 }
 // Typing instead of speaking goes into the bar and stops listening.
 function typeInstead(e) {
+  if (!$("settings").hidden) return;
   const paused = mode === "paused";
   if (!waiting && !paused && !(mode === "listening" && !said)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || [...e.key].length !== 1) return;

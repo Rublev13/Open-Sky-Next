@@ -16,8 +16,73 @@ const { stopPhrase } = require("../app/voice-turn");
 const { screenCommand } = require("../app/screen-command");
 const { numberCommand } = require("../app/controls/numbers");
 const { windowCommand } = require("../app/window-command");
+const { CommandCatalog, commandHelp } = require("../app/command-catalog");
 
-const phrasesPerVoice = 21;
+const voiceCommands = [
+  ["Закрой Гугл Хром.", "close.chrome"],
+  ["Закрой Хром.", "close.chrome"],
+  ["Закрой окно Хрома.", "close.chrome"],
+  ["Переключись на Хром.", "focus.chrome"],
+  ["Закрой калькулятор.", "close.calculator"],
+  ["Закрой вкладку.", "tabs.close"],
+  ["Верни закрытую вкладку.", "tabs.reopen"],
+  ["Переключись на третью вкладку.", "tabs.3"],
+  ["Обнови страницу.", "web.refresh"],
+  ["Перейди вперёд.", "web.forward"],
+  ["Увеличь масштаб.", "page.larger"],
+  ["Сбрось масштаб.", "page.reset"],
+  ["Выдели следующее слово.", "text.next-word"],
+  ["Покажи историю браузера.", "web.history"],
+  ["Сделай тише.", "media.quieter"],
+  ["Следующий трек.", "media.next"],
+  ["Покажи команды.", "help"],
+  ["Закончи просмотр.", "close.chrome"],
+  ["Моя считалка.", "open.calculator"],
+  ["Не закрывай Хром.", undefined],
+  ["Закрой все окна.", undefined],
+  ["Сохрани документ.", "text.save"],
+  ["Открой папку Загрузки.", "open.downloads"],
+  ["Открой Диспетчер задач.", "open.taskmanager"],
+  ["Переключись на калькулятор.", "focus.calculator"],
+];
+
+const phrases = [
+  "Открой Гугл Хром.",
+  "Открой калькулятор.",
+  "Посчитай двести двадцать два плюс тридцать три.",
+  "Сколько будет восемь умножить на семь?",
+  "Какие цвета на картинке слева направо?",
+  "Открой новую вкладку.",
+  "Перестань слушать.",
+  "Переключись на второй монитор.",
+  "Используй основной экран.",
+  "Посчитай в калькуляторе двенадцать плюс семнадцать.",
+  "Покажи номера.",
+  "Нажми номер семь.",
+  "Сверни калькулятор.",
+  "Разверни калькулятор на весь экран.",
+  "Восстанови окно калькулятора.",
+  "Сверни Хром.",
+  "Разверни Гугл Хром.",
+  "Запусти приложение Блокнот.",
+  "Открой мне, пожалуйста, калькулятор.",
+  "Разверни окно.",
+  "Нажми кнопку Сохранить.",
+  "Переключись на левый монитор.",
+  "Выбери экран справа.",
+  "Переключись, пожалуйста, на второй монитор.",
+  "Используй монитор четыре ка.",
+  "Используй монитор фул эйч ди.",
+  "Опен Скай Некст, открой Гугл Хром.",
+  "Открой окно калькулятора.",
+  "Открой новое окно Хрома.",
+  "Переключись на дополнительный экран.",
+  "Покажи второй экран.",
+  "Выбери верхний монитор.",
+  "Переключись на нижний экран.",
+  ...voiceCommands.map(([text]) => text),
+];
+const phrasesPerVoice = phrases.length;
 const script = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -28,7 +93,7 @@ $awaitStream=$async.MakeGenericMethod($target)
 foreach ($voice in ($cls::AllVoices | Where-Object {$_.Language -like 'ru-*'})){
   $s=$cls::new()
   $s.Voice=$voice
-  foreach ($words in @('Открой Гугл Хром.', 'Открой калькулятор.', 'Посчитай двести двадцать два плюс тридцать три.', 'Сколько будет восемь умножить на семь?', 'Какие цвета на картинке слева направо?', 'Открой новую вкладку.', 'Перестань слушать.', 'Переключись на второй монитор.', 'Используй основной экран.', 'Посчитай в калькуляторе двенадцать плюс семнадцать.', 'Покажи номера.', 'Нажми номер семь.', 'Сверни калькулятор.', 'Разверни калькулятор на весь экран.', 'Восстанови окно калькулятора.', 'Сверни Хром.', 'Разверни Гугл Хром.', 'Запусти приложение Блокнот.', 'Открой мне, пожалуйста, калькулятор.', 'Разверни окно.', 'Нажми кнопку Сохранить.')){
+  foreach ($words in @(${phrases.map((text) => "'" + text.replaceAll("'", "''") + "'").join(",")})){
     $op=$s.SynthesizeTextToStreamAsync($words)
     $task=$awaitStream.Invoke($null,@($op))
     $task.Wait()
@@ -87,7 +152,13 @@ async function check() {
   const blocked = () => {
     throw Error("Network disabled");
   };
-  const signal = AbortSignal.timeout(60000);
+  const signal = AbortSignal.timeout(180000);
+  const catalog = new CommandCatalog();
+  const aliases = {
+    "close.chrome": ["Закончи просмотр"],
+    "open.calculator": ["Моя считалка"],
+  };
+  const mismatches = [];
   usePackagedWhisper(null, () => engine);
   try {
     await ready("whisper", blocked, signal, "ru");
@@ -96,6 +167,15 @@ async function check() {
       const start = Date.now();
       const text = await transcribe(wave(pcm, 16000), blocked, signal, "ru");
       max = Math.max(max, Date.now() - start);
+      const sample = voiceCommands[(index % phrasesPerVoice) - 33];
+      if (sample) {
+        const got = commandHelp(text)
+          ? "help"
+          : catalog.match(text, "auto", aliases)?.id;
+        if (got !== sample[1])
+          mismatches.push({ expected: sample[0], text, got });
+        continue;
+      }
       switch (index % phrasesPerVoice) {
         case 0:
           assert.deepEqual(
@@ -172,6 +252,46 @@ async function check() {
             text,
           );
           break;
+        case 21:
+        case 22:
+        case 23:
+        case 24:
+        case 25:
+        case 29:
+        case 30:
+        case 31:
+        case 32: {
+          const expected = {
+            21: { edge: "left" },
+            22: { edge: "right" },
+            23: { index: 1 },
+            24: { resolution: [3840, 2160] },
+            25: { resolution: [1920, 1080] },
+            29: { secondary: true },
+            30: { index: 1 },
+            31: { edge: "top" },
+            32: { edge: "bottom" },
+          }[index % phrasesPerVoice];
+          assert.deepEqual(
+            screenCommand(text),
+            { ...expected, describe: false },
+            text,
+          );
+          break;
+        }
+        case 26:
+        case 27:
+        case 28: {
+          const name = ["chrome", "calculator", "new chrome window"][
+            (index % phrasesPerVoice) - 26
+          ];
+          assert.deepEqual(
+            local(text, "auto"),
+            { action: "open", text: name },
+            text,
+          );
+          break;
+        }
         default: {
           const [action, app] = {
             12: ["minimize", "calculator"],
@@ -185,6 +305,7 @@ async function check() {
         }
       }
     }
+    assert.deepEqual(mismatches, []);
     console.log(
       "GigaAM v4 E2E-RNN-T passed",
       clips.length,

@@ -274,6 +274,108 @@ app
           (await bar.webContents.capturePage()).toPNG(),
         );
     }
+    // Test the production editor and IPC. No action may run while naming it.
+    await open("main");
+    await run(row("Commands") + ".click()");
+    await check(
+      'page==="commands" && document.activeElement.matches("input.find")',
+    );
+    const commandRow = (id) =>
+      '$("settings").querySelector(\'[data-command="' + id + "\"]')";
+    const searchCommands = async (text) =>
+      run(
+        '(()=>{const q=$("settings").querySelector(".find");q.value=' +
+          JSON.stringify(text) +
+          ';q.dispatchEvent(new Event("input"));})()',
+      );
+    const draft = async (text) =>
+      run(
+        '(()=>{const q=$("settings").querySelector("textarea");q.value=' +
+          JSON.stringify(text) +
+          ';q.dispatchEvent(new Event("input"));})()',
+      );
+    const primary = '$("settings").querySelector(".btn.pri")';
+    const shot = async (label) => {
+      if (!process.env.SKY_TEST_IMAGES) return;
+      await wait(550);
+      fs.writeFileSync(
+        require("node:path").join(process.env.SKY_TEST_IMAGES, label + ".png"),
+        (await bar.webContents.capturePage()).toPNG(),
+      );
+    };
+    assert((await prefs()).commandList.length >= 50);
+    await searchCommands("хром");
+    await check("!!" + commandRow("open.chrome"));
+    if (process.platform === "win32")
+      await check("!!" + commandRow("close.chrome"));
+    await run(commandRow("open.chrome") + ".click()");
+    await check(
+      'page==="commandPhrase" && document.activeElement.matches("textarea")',
+    );
+    await draft("Open Calculator");
+    await run(primary + ".click()");
+    await check(
+      '$("settings").querySelector("[role=alert]")?.textContent.includes("already")',
+    );
+    assert(await run(primary + ".disabled"));
+    assert.equal(saved().commandPhrases, undefined);
+    await draft("Время интернета\nМой обозреватель");
+    await run('window.dispatchEvent(new Event("blur"));applyPrefs(prefs)');
+    assert.equal(await run("page"), "commandPhrase");
+    await run(primary + ".click()");
+    await check(
+      'page==="commands" && document.activeElement.dataset.command==="open.chrome"',
+    );
+    assert.deepEqual(saved().commandPhrases, {
+      "open.chrome": ["Время интернета", "Мой обозреватель"],
+    });
+    assert.equal(
+      await run('$("settings").querySelector(".find").value'),
+      "хром",
+    );
+    await searchCommands("обозреватель");
+    await check("!!" + commandRow("open.chrome"));
+    await searchCommands("no-such-phrase");
+    assert.equal(
+      await run('$("settings").querySelectorAll("[data-command]").length'),
+      0,
+    );
+    await searchCommands("");
+    await run('$("settings").querySelector(".seg button:last-child").click()');
+    await check('$("settings").querySelectorAll("[data-command]").length===1');
+    await run(commandRow("open.chrome") + ".click()");
+    await draft("это черновик");
+    await run('$("settings").querySelector(".btn.sec").click()');
+    assert.match(saved().commandPhrases["open.chrome"][0], /интернета/);
+    await run(commandRow("open.chrome") + ".click()");
+    await draft("");
+    await run(primary + ".click()");
+    await check(
+      'page==="commands" && $("settings").querySelectorAll("[data-command]").length===0',
+    );
+    assert.deepEqual(saved().commandPhrases, {});
+    const rejected = await run(
+      'sky.invoke("set","commandPhrases",{id:"__proto__",phrases:["bad"]}).then(()=>false,()=>true)',
+    );
+    assert.equal(rejected, true);
+    assert.deepEqual(saved().commandPhrases, {});
+    if (process.platform === "win32") {
+      await run('sky.invoke("set","language","ru")');
+      await run('setUiLanguage("ru-RU")');
+      await open("commands");
+      await searchCommands("закрой хром");
+      await check("!!" + commandRow("close.chrome"));
+      await searchCommands("хром");
+      await shot("ru-commands");
+      await run(commandRow("close.chrome") + ".click()");
+      await draft("Финиш браузера\nЗакончи просмотр");
+      await shot("ru-phrases");
+      await run('setUiLanguage("en-US");closeSettings()');
+      await run('sky.invoke("set","language","auto")');
+    }
+    console.log(
+      "Command search, personal phrases, conflicts, draft, discard and removal passed",
+    );
     // With ChatGPT, people choose whether it hears them. Other AIs only say so.
     const choice = row("Turn speech into text");
     await open("voice");
@@ -307,8 +409,12 @@ app
       await check(
         '$("settings").style.maxHeight === "254px" && $("sheet").style.maxHeight === "254px"',
       );
+      // The window grows before the panel's width transition finishes.
+      // Until then a caption can wrap onto a second line. Measure both
+      // scroll positions with the same font and the final row widths.
+      await run("document.fonts.ready.then(() => true)");
       await check(
-        "innerWidth === 352 && innerHeight <= 297 && innerHeight + 1 >= panel.offsetHeight",
+        'innerWidth === 352 && panel.offsetWidth === 352 && !panel.getAnimations().length && innerHeight <= 297 && innerHeight + 1 >= panel.offsetHeight && page === "main" && !$("settings").hidden',
       );
       const shortPage = () =>
         run(`(() => {
@@ -346,7 +452,12 @@ app
         'document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))',
       );
       assert(await run("document.activeElement === " + row("More")));
-      assert.equal(await run('$("settings").scrollTop'), top);
+      const restored = await shortPage();
+      assert.equal(
+        restored.scrollTop,
+        top,
+        JSON.stringify({ short, restored }),
+      );
       await open("language");
       await check(
         '$("settings").style.maxHeight === "296px" && innerHeight + 1 >= panel.offsetHeight',
@@ -359,6 +470,19 @@ app
           languages.last <= languages.height + 1,
         JSON.stringify(languages),
       );
+      await open("commands");
+      await check(
+        '$("settings").querySelector(".command-list").clientHeight>=80',
+      );
+      await run(
+        '$("settings").querySelector(".command-list").lastElementChild.scrollIntoView({block:"end"})',
+      );
+      await check(
+        '$("settings").querySelector(".command-list").scrollTop>0 && panel.scrollWidth<=panel.clientWidth',
+      );
+      await run(commandRow("open.calculator") + ".click()");
+      await run(primary + '.scrollIntoView({block:"end"})');
+      await check(primary + ".getBoundingClientRect().bottom<=innerHeight+1");
     } finally {
       screen.getDisplayMatching = matchDisplay;
       screen.emit("display-metrics-changed", {}, display, ["workArea"]);

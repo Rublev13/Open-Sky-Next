@@ -1,4 +1,32 @@
 const korean = {
+  Commands: "명령",
+  "Find an action or name it yourself": "동작을 찾거나 나만의 문구 지정",
+  "Search commands and phrases": "명령 및 문구 검색",
+  Show: "표시",
+  All: "전체",
+  "My phrases": "내 문구",
+  "Choose a command to give it your own phrases.":
+    "명령을 선택해 나만의 문구를 지정하세요.",
+  "Choose a command in All to add your first phrase.":
+    "전체에서 명령을 골라 첫 문구를 추가하세요.",
+  "No commands found. Try a shorter search.":
+    "명령이 없어요. 검색어를 줄여 보세요.",
+  "Write a phrase you would say aloud": "말할 문구를 입력하세요",
+  "Saved on this computer. Remove all lines and save to clear your phrases.":
+    "이 컴퓨터에 저장됩니다. 모두 지우고 저장하면 문구가 삭제됩니다.",
+  "Up to five phrases, one per line": "줄마다 한 문구씩 최대 다섯 개",
+  "This phrase already has a command. Try another one.":
+    "이미 쓰는 문구예요. 다른 문구를 입력하세요.",
+  "Use up to five short phrases with letters, numbers and spaces. Put each on its own line.":
+    "64자 이하 문구를 줄마다 하나씩 최대 다섯 개 입력하세요.",
+  "Closes one window on the selected screen.":
+    "선택한 화면에서 창 하나를 닫아요.",
+  "Select a browser tab first.": "먼저 브라우저 탭을 선택하세요.",
+  "Select a document editor first.": "먼저 문서 편집기를 선택하세요.",
+  "Close one window of {app}?": "{app} 창 하나를 닫을까요?",
+  "You can still answer any save prompts in the app.":
+    "앱에서 저장 여부를 선택할 수 있어요.",
+  "Use this media control?": "미디어를 제어할까요?",
   "Loading the local model": "로컬 모델 불러오는 중",
   "Checking the request": "요청 확인 중",
   "Use an Anthropic API key only with Anthropic.":
@@ -551,7 +579,6 @@ const korean = {
   "Opens and hides Open Sky Next from any app.":
     "어떤 앱에서든 Open Sky Next를 열고 숨깁니다.",
   "What you can say": "말할 수 있는 명령",
-  "Quick commands that skip your AI": "AI를 거치지 않는 빠른 명령",
   Instructions: "지침",
   "How Open Sky Next should work with you": "Open Sky Next가 작업하는 방식",
   "Pause when I move the mouse": "마우스를 움직이면 일시 정지",
@@ -838,6 +865,31 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Commands: "命令",
+  "Find an action or name it yourself": "查找操作或自定义说法",
+  "Search commands and phrases": "搜索命令和短语",
+  Show: "显示",
+  All: "全部",
+  "My phrases": "我的短语",
+  "Choose a command to give it your own phrases.": "选择命令并添加自己的说法。",
+  "Choose a command in All to add your first phrase.":
+    "请在“全部”中选择命令，添加第一条短语。",
+  "No commands found. Try a shorter search.": "未找到命令。请缩短搜索词。",
+  "Write a phrase you would say aloud": "输入您想说的短语",
+  "Saved on this computer. Remove all lines and save to clear your phrases.":
+    "保存在此电脑上。清空并保存可删除短语。",
+  "Up to five phrases, one per line": "最多五条短语，每行一条",
+  "This phrase already has a command. Try another one.":
+    "该短语已用于其他命令。请换一种说法。",
+  "Use up to five short phrases with letters, numbers and spaces. Put each on its own line.":
+    "最多五条，每行一条，限 64 个字符，使用字母、数字和空格。",
+  "Closes one window on the selected screen.": "关闭所选屏幕上的一个窗口。",
+  "Select a browser tab first.": "请先选择浏览器标签页。",
+  "Select a document editor first.": "请先选择文档编辑器。",
+  "Close one window of {app}?": "关闭 {app} 的一个窗口？",
+  "You can still answer any save prompts in the app.":
+    "应用询问是否保存时，由您决定。",
+  "Use this media control?": "使用此媒体控制？",
   "Loading the local model": "正在加载本地模型",
   "Checking the request": "正在检查请求",
   "Use an Anthropic API key only with Anthropic.":
@@ -1336,7 +1388,6 @@ const simplifiedChinese = {
   "Opens and hides Open Sky Next from any app.":
     "在任何应用中打开或隐藏 Open Sky Next。",
   "What you can say": "你可以说什么",
-  "Quick commands that skip your AI": "无需 AI 的快捷指令",
   Instructions: "指令",
   "How Open Sky Next should work with you": "Open Sky Next 应如何配合你",
   "Pause when I move the mouse": "移动鼠标时暂停",
@@ -1672,6 +1723,31 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  Commands: "指令",
+  "Find an action or name it yourself": "尋找動作或自訂說法",
+  "Search commands and phrases": "搜尋指令和短語",
+  Show: "顯示",
+  All: "全部",
+  "My phrases": "我的短語",
+  "Choose a command to give it your own phrases.": "選取指令並加入自己的說法。",
+  "Choose a command in All to add your first phrase.":
+    "請在「全部」選擇指令，加入第一個短語。",
+  "No commands found. Try a shorter search.": "找不到指令。請縮短搜尋詞。",
+  "Write a phrase you would say aloud": "輸入想說的短語",
+  "Saved on this computer. Remove all lines and save to clear your phrases.":
+    "儲存在這部電腦上。清空並儲存即可移除短語。",
+  "Up to five phrases, one per line": "最多五個短語，每行一個",
+  "This phrase already has a command. Try another one.":
+    "此短語已用於其他指令。請換一種說法。",
+  "Use up to five short phrases with letters, numbers and spaces. Put each on its own line.":
+    "最多五個，每行一個，限 64 個字元，使用字母、數字和空格。",
+  "Closes one window on the selected screen.": "關閉所選螢幕上的一個視窗。",
+  "Select a browser tab first.": "請先選取瀏覽器分頁。",
+  "Select a document editor first.": "請先選取文件編輯器。",
+  "Close one window of {app}?": "關閉 {app} 的一個視窗？",
+  "You can still answer any save prompts in the app.":
+    "應用程式詢問是否儲存時，由您決定。",
+  "Use this media control?": "使用此媒體控制？",
   "Loading the local model": "正在載入本機模型",
   "Checking the request": "正在檢查要求",
   "Use an Anthropic API key only with Anthropic.":
@@ -2170,7 +2246,6 @@ const traditionalChinese = {
   "Opens and hides Open Sky Next from any app.":
     "在任何應用程式中開啟或隱藏 Open Sky Next。",
   "What you can say": "你可以說什麼",
-  "Quick commands that skip your AI": "不需 AI 的快速指令",
   Instructions: "指示",
   "How Open Sky Next should work with you": "Open Sky Next 應如何配合你",
   "Pause when I move the mouse": "移動滑鼠時暫停",
@@ -2506,6 +2581,36 @@ const traditionalChinese = {
 };
 
 const russian = {
+  Commands: "Команды",
+  "Find an action or name it yourself":
+    "Найдите действие или задайте свою фразу",
+  "Search commands and phrases": "Поиск команд и фраз",
+  Show: "Показать",
+  All: "Все",
+  "My phrases": "Мои фразы",
+  "Choose a command to give it your own phrases.":
+    "Выберите команду и добавьте свои фразы.",
+  "Choose a command in All to add your first phrase.":
+    "Выберите команду в разделе «Все» и добавьте первую фразу.",
+  "No commands found. Try a shorter search.":
+    "Команд не найдено. Сократите запрос.",
+  "Write a phrase you would say aloud": "Напишите, как вам удобно говорить",
+  "Saved on this computer. Remove all lines and save to clear your phrases.":
+    "Фразы хранятся на этом компьютере. Чтобы удалить их, очистите поле и сохраните.",
+  "Up to five phrases, one per line": "До пяти фраз, каждую с новой строки",
+  "This phrase already has a command. Try another one.":
+    "Эта фраза уже занята. Попробуйте другую.",
+  "Use up to five short phrases with letters, numbers and spaces. Put each on its own line.":
+    "До пяти фраз по 2–64 знака, каждая с новой строки. Используйте буквы, цифры и пробелы.",
+  "Closes one window on the selected screen.":
+    "Закроется одно окно на выбранном экране.",
+  "Select a browser tab first.": "Сначала выберите вкладку браузера.",
+  "Select a document editor first.":
+    "Сначала выберите окно редактора документов.",
+  "Close one window of {app}?": "Закрыть одно окно {app}?",
+  "You can still answer any save prompts in the app.":
+    "Если приложение предложит сохранить изменения, решение останется за вами.",
+  "Use this media control?": "Выполнить команду мультимедиа?",
   "Loading the local model": "Загружаю локальную модель",
   "Checking the request": "Проверяю запрос",
   "Use an Anthropic API key only with Anthropic.":
@@ -3058,7 +3163,6 @@ const russian = {
   "Opens and hides Open Sky Next from any app.":
     "Открывает и скрывает Open Sky Next в любом приложении.",
   "What you can say": "Что можно сказать",
-  "Quick commands that skip your AI": "Быстрые команды без обращения к модели",
   Instructions: "Инструкции",
   "How Open Sky Next should work with you":
     "Как Open Sky Next должен с вами работать",

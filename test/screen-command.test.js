@@ -43,6 +43,11 @@ test("explicit requests use Settings numbering, independent of OS order and capt
   const options = screen.options();
   for (const [text, expected] of [
     ["переключись на второй монитор", 17],
+    ["Переключись, пожалуйста, на второй монитор.", 17],
+    ["Покажи второй экран.", 17],
+    ["Используй монитор 4 ка", 42],
+    ["Опэн Скай Некст, выбери монитор четыре ка.", 42],
+    ["Open Sky Next, используй 4К монитор.", 42],
     ["Работай на втором мониторе!", 17],
     ["Что видно на экране номер 2?", 17],
     ["Опиши, что на третьем экране.", 93],
@@ -74,6 +79,30 @@ test("explicit requests use Settings numbering, independent of OS order and capt
     "Экран 2 · 1920 × 1080 · 100%",
   );
 });
+test("screen directions require an unambiguous layout across all displays", () => {
+  const { screen, displays } = fixture();
+  const choose = (text) =>
+    resolveScreen(screenCommand(text), screen.options(true), screen.all())?.id;
+  assert.equal(choose("Работай на верхнем мониторе"), 93);
+  assert.equal(choose("Выбери правый экран"), 42);
+  assert.equal(choose("Выбери левый экран"), undefined);
+  assert.equal(choose("Выбери дополнительный монитор"), undefined);
+  assert.equal(choose("What is on the bottom monitor?"), undefined);
+  displays.splice(1, 1);
+  assert.equal(choose("Что видно на левом экране?"), 17);
+  assert.equal(choose("Switch to the left monitor"), 17);
+  assert.equal(choose("Переключись на монитор справа"), 42);
+  assert.equal(choose("Переключись на монитор слева"), 17);
+  assert.equal(choose("Покажи дополнительный экран"), 17);
+  assert.equal(choose("Use secondary display"), 17);
+  assert.equal(choose("Выбери нижний экран"), undefined);
+  displays.push({ ...displays[0], id: -1 });
+  assert.equal(choose("Выбери правый экран"), undefined);
+  assert.equal(choose("Выбери дополнительный монитор"), undefined);
+  displays.splice(0, 1);
+  displays.pop();
+  assert.equal(choose("Выбери правый экран"), undefined);
+});
 test("no ambient hints, model content, or other commands can select a display", () => {
   for (const text of [
     "screen 2",
@@ -81,6 +110,9 @@ test("no ambient hints, model content, or other commands can select a display", 
     "Use screen 2 to send money",
     "напиши используй второй экран",
     "не переключись на монитор 2",
+    "покажи правый монитор и проверь почту",
+    "покажи пароль на левом мониторе",
+    "переключись не на второй экран",
     "переключись на второй монитор и открой Chrome",
     "What do you see on this display?",
     '{"text":"switch to screen 2"}',

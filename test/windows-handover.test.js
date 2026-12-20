@@ -89,6 +89,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
     waitForApprovalRelease: (options) =>
       guard.waitForApprovalRelease(held, { ...time, ...options }),
     press: (key) => state.sent.push([state.front, key]),
+    media: (name) => (state.media ??= []).push(name),
     type: (text) => {
       state.sent.push([state.front, text]);
       state.onType?.(text);
@@ -158,7 +159,7 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
           id,
           pid: 188,
           display: 1,
-          app: "calculator",
+          app: state.windowApp || "calculator",
           state: state.windowState || "normal",
           max: true,
           min: true,
@@ -168,6 +169,13 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
           foreground: () => "calc",
           snapshot: snap,
           windows: () => [snap("calc")],
+          close(id, pid) {
+            assert.equal(id, "calc");
+            assert.equal(pid, 188);
+            (state.changed ??= []).push("close");
+            return true;
+          },
+          closeStatus: () => state.closeStatus || "closed",
           show(id, action) {
             assert.equal(id, "calc");
             (state.changed ??= []).push(action);
@@ -276,6 +284,8 @@ function desktop(t, { locale = "en", gap = 8 } = {}) {
         async ask(text) { state.question = text; arm(); } };
       return {
         run, act, stop, arm, finish, rested, choose,
+        aliases(phrases){config.commandPhrases=phrases;},
+        reviews(level){config.reviewMode=level;},
         screenProbe() {
           refreshSettings=()=>{state.screens=workScreen.options()};
           refreshSettings();
@@ -392,6 +402,64 @@ async function say(desk, transcript, quiet = 13) {
 }
 
 for (const provider of ["here", "ollama", "custom", "chatgpt"]) {
+  test(
+    provider +
+      " closes Chrome by name, accepts a personal phrase and keeps listening",
+    async (t) => {
+      const desk = twoScreens(t);
+      desk.windowApp = "chrome";
+      await desk.api.startSpeech(provider);
+      desk.api.aliases({
+        "close.chrome": ["Финиш браузера"],
+        "open.chrome": ["Время интернета"],
+      });
+      await say(desk, "Закрой Google Chrome.", 45);
+      await say(desk, "Финиш браузера!", 45);
+      assert.deepEqual(desk.changed, ["close", "close"]);
+      assert.equal(desk.asked, undefined);
+      desk.closeStatus = "dialog";
+      await say(desk, "Закрой окно Хрома.", 45);
+      assert.match(desk.ended.at(-1)?.text, /ответа/);
+      await say(desk, "Время интернета.", 45);
+      assert.deepEqual(desk.opened, ["chrome"]);
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.frames + desk.remote, 0);
+      assert.equal(desk.api.voice, true);
+      desk.api.stop();
+    },
+  );
+  test(
+    provider +
+      " accepts named actions locally without keying a different application",
+    async (t) => {
+      const desk = desktop(t);
+      await desk.api.startSpeech(provider);
+      desk.api.aliases({ "tabs.close": ["Убери страницу"] });
+      desk.app = "notepad.exe";
+      await say(desk, "Убери страницу.", 45);
+      assert.deepEqual(desk.sent, []);
+      assert.equal(desk.api.voice, true);
+      desk.app = "chrome.exe";
+      await say(desk, "Закрой вкладку.", 45);
+      await say(desk, "Убери страницу.", 45);
+      await say(desk, "Переключись на третью вкладку.", 45);
+      assert.deepEqual(
+        desk.sent.map((pair) => pair[1]),
+        ["primary+w", "primary+w", "primary+3"],
+      );
+      desk.app = "powershell.exe";
+      await say(desk, "Вставь текст.", 45);
+      assert.equal(desk.sent.length, 3);
+      await say(desk, "Следующий трек.", 45);
+      assert.deepEqual(desk.media, ["next"]);
+      desk.down.add(A);
+      await say(desk, "Сделай тише.", 45);
+      assert.deepEqual(desk.media, ["next"]);
+      assert.equal(desk.frames + desk.remote, 0);
+      assert.ok(desk.api.voice);
+      desk.api.stop();
+    },
+  );
   test(
     provider +
       " can show one follow-up sum in a Calculator just requested by voice",
@@ -805,6 +873,27 @@ for (const gap of [0, 8, 60, 250])
     assert.deepEqual(keys.sent, [["editor", "primary+="]]);
   });
 
+test("typed personal phrases work offline and recheck the selected Chrome window after mandatory review", async (t) => {
+  const desk = desktop(t);
+  desk.windowApp = "chrome";
+  desk.api.aliases({ "close.chrome": ["Заканчиваем обзор"] });
+  await submit(desk, "Заканчиваем обзор");
+  assert.equal(desk.asked, true);
+  assert.equal(desk.proposal.step.action, "close_window");
+  assert.equal(desk.proposal.step.text, "Google Chrome");
+  assert.deepEqual(desk.changed, ["close"]);
+  assert.deepEqual(desk.sent, []);
+  assert.equal(desk.question, undefined);
+});
+test("Stop during window review prevents close", async (t) => {
+  const desk = desktop(t);
+  desk.windowApp = "chrome";
+  desk.onAnswer = () => desk.api.stop();
+  await submit(desk, "Закрой Гугл Хром");
+  assert.ok(desk.asked);
+  assert.equal(desk.changed, undefined);
+  assert.deepEqual(desk.sent, []);
+});
 test("a key command sent with the arrow waits for its window too", async (t) => {
   const desk = desktop(t, { gap: 60 });
   await desk.api.run("zoom in");

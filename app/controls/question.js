@@ -103,6 +103,12 @@ function question(
   } else if (kind === "move") {
     title = tr("Move or rename this?");
     details = effect();
+  } else if (action === "close_window") {
+    title = tr("Close one window of {app}?", { app: step.text });
+    details = tr("You can still answer any save prompts in the app.");
+  } else if (action === "media_key") {
+    title = tr("Use this media control?");
+    details = step.text;
   } else if (action === "record") {
     title = tr("Record your screen for {seconds} seconds?", {
       seconds: step.seconds,

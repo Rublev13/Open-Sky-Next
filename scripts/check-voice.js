@@ -70,7 +70,16 @@ Object.assign(driver, {
   typing: () => typing,
   pressing: () => false,
 });
-for (const key of ["click", "move", "type", "press", "scroll", "pin", "unpin"])
+for (const key of [
+  "click",
+  "move",
+  "type",
+  "press",
+  "scroll",
+  "pin",
+  "unpin",
+  "media",
+])
   driver[key] = blocked;
 desktopCapturer.getSources = blocked;
 shell.openExternal = shell.openPath = blocked;
@@ -83,11 +92,13 @@ require("../app/controls/platform").platformAccess = () => ({
 const opened = [];
 const states = [];
 let stateOfWindow = "normal";
+let windowApp = "calculator",
+  closedWindows = 0;
 const fakeWindow = () => ({
   id: 42,
   pid: 101,
   display: 1,
-  app: "calculator",
+  app: windowApp,
   state: stateOfWindow,
   min: true,
   max: true,
@@ -97,6 +108,12 @@ require("../app/windows-state").native = () => ({
   display: () => 1,
   windows: () => [fakeWindow()],
   snapshot: fakeWindow,
+  close(id, pid) {
+    if (id !== 42 || pid !== 101 || windowApp !== "chrome") return blocked();
+    closedWindows++;
+    return true;
+  },
+  closeStatus: () => "closed",
   show(id, action) {
     if (id !== 42) return blocked();
     stateOfWindow = {
@@ -238,6 +255,29 @@ app
       );
     }
     assert.deepEqual(states, ["minimize", "maximize", "restore"]);
+    windowApp = "chrome";
+    await run(
+      'sky.invoke("set","commandPhrases",{id:"close.chrome",phrases:["Закончи просмотр"]})',
+    );
+    for (const [index, count] of [
+      [33, 1],
+      [50, 2],
+    ]) {
+      await say(index);
+      await until(
+        (s) =>
+          s.voice &&
+          s.stop &&
+          !s.busy &&
+          !s.carry &&
+          closedWindows === count &&
+          s.framesUsed === 0,
+      );
+    }
+    console.log(
+      "Close Chrome and a personal phrase ran locally, with no screen requested",
+    );
+    windowApp = "calculator";
     typing = true;
     await say(5);
     await until(
@@ -303,6 +343,64 @@ app
         settings.screens[0].id,
       );
       console.log("Switched displays twice without restarting the microphone");
+      if (process.argv.includes("--layout")) {
+        const { screen } = require("electron");
+        const [main, second] = settings.screens;
+        const layout = screen.getAllDisplays();
+        assert.equal(layout.length, 2, "--layout needs exactly two displays");
+        const a = layout.find((d) => d.id === main.id).bounds;
+        const b = layout.find((d) => d.id === second.id).bounds;
+        const change = async (clip, target) => {
+          await say(clip);
+          await until(
+            (s) =>
+              s.voice &&
+              !s.busy &&
+              !s.carry &&
+              s.stop &&
+              (target.main ? /Основной экран/ : /Экран 2/).test(s.reply),
+          );
+          assert.equal(
+            screen.getDisplayMatching(win.getBounds()).id,
+            target.id,
+          );
+          const prefs = await run('sky.invoke("settings")');
+          assert.deepEqual(
+            prefs.screens.filter((d) => d.selected).map((d) => d.id),
+            [target.id],
+          );
+          assert.equal(await run("framesUsed"), vision.framesUsed);
+          assert.equal(await run("micCount"), 1);
+        };
+        const [go, back] =
+          b.x + b.width <= a.x
+            ? [21, 22]
+            : a.x + a.width <= b.x
+              ? [22, 21]
+              : b.y + b.height <= a.y
+                ? [31, 32]
+                : a.y + a.height <= b.y
+                  ? [32, 31]
+                  : [];
+        assert.ok(go && back, "Display edges overlap");
+        await change(go, second);
+        await change(back, main);
+        console.log("Directional screen selection verified", go, back);
+        const resolution = (d) => {
+          const [w, h] = [d.width, d.height].sort((a, b) => b - a);
+          if (Math.abs(w - 3840) <= 1 && Math.abs(h - 2160) <= 1) return 24;
+          if (Math.abs(w - 1920) <= 1 && Math.abs(h - 1080) <= 1) return 25;
+        };
+        if (
+          resolution(main) &&
+          resolution(second) &&
+          resolution(main) !== resolution(second)
+        ) {
+          await change(resolution(second), second);
+          await change(resolution(main), main);
+          console.log("4K and Full HD voice selection verified");
+        }
+      }
     }
     await say(0);
     await until((s) => s.voice && s.stop && !s.busy && opened.length === 2);

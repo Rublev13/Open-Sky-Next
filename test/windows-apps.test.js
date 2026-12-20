@@ -80,6 +80,13 @@ test("Windows Settings and localised app names map only to existing Windows laun
     ["Параметры Виндовс", "settings"],
     ["Настройки Виндоус", "settings"],
     ["Окно параметров", "settings"],
+    ["Окно калькулятора", "calculator"],
+    ["Окно Блокнота", "notepad"],
+    ["Окно Гугл Хрома", "chrome"],
+    ["Новое окно Хрома", "new chrome window"],
+    ["Новое окно Google Chrome", "new chrome window"],
+    ["Новое окно Хрома и открой почту", ""],
+    ["Окно калькулятора /?", ""],
     ["Калькулятор Windows", "calculator"],
     ["Гугл Хром", "chrome"],
     ["Калькулятор", "calculator"],
@@ -142,6 +149,45 @@ function launch(file, args = []) {
     return child;
   };
 }
+test("a separate Chrome window always uses a blank page and no user arguments", async () => {
+  const file = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  for (const phrase of [
+    "Open a new Chrome window.",
+    "Launch a new Google Chrome window",
+    "Открой новое окно Хрома.",
+    "Открой новое окно Гугл Хрома.",
+    "Запусти новое окно Chrome",
+  ]) {
+    const step = local(phrase, "auto", "win32");
+    assert.deepEqual(
+      step,
+      { action: "open", text: "new chrome window" },
+      phrase,
+    );
+    await openWindowsApp(step.text, {
+      env,
+      exists: (p) => p === file,
+      run: launch(file, ["--new-window", "about:blank"]),
+    });
+  }
+  for (const phrase of [
+    "Открой новое окно Хрома --flag",
+    "Open a new Chrome window --flag",
+    "Open a new Chrome window to https://example.com",
+    "Не открывай новое окно Хрома",
+  ]) {
+    assert.equal(local(phrase, "auto", "win32"), undefined, phrase);
+  }
+  assert.deepEqual(
+    local("Опенская некст, открой Гугл-Хром.", "auto", "win32"),
+    { action: "open", text: "chrome" },
+  );
+  await openWindowsApp("chrome", {
+    env,
+    exists: (p) => p === file,
+    run: launch(file),
+  });
+});
 test("Edge, Office and VS Code use fixed executable paths with no arguments", async () => {
   for (const [name, file] of [
     [

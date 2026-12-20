@@ -7,12 +7,14 @@ const office = (exe) => [
   "Microsoft Office/root/Office16/" + exe,
   "Microsoft Office/Office16/" + exe,
 ];
+const chrome = {
+  label: "Google Chrome",
+  paths: ["Google/Chrome/Application/chrome.exe"],
+  user: "Google/Chrome/Application/chrome.exe",
+};
 const apps = {
-  chrome: {
-    label: "Google Chrome",
-    paths: ["Google/Chrome/Application/chrome.exe"],
-    user: "Google/Chrome/Application/chrome.exe",
-  },
+  chrome,
+  "new chrome window": chrome,
   firefox: {
     label: "Mozilla Firefox",
     paths: ["Mozilla Firefox/firefox.exe"],
@@ -109,6 +111,7 @@ async function openWindowsApp(
       candidates.push(path.join(root, relative));
   };
   const args = [];
+  if (name === "new chrome window") args.push("--new-window", "about:blank");
   if (app.id) {
     try {
       if (installed(app.id.split("!")[0])) add(env.SystemRoot, "explorer.exe");

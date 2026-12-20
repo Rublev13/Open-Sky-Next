@@ -147,6 +147,26 @@ const connect = async (connection, model) => {
 const section = (name, title, detail, props) =>
   opens(title, detail, () => go(name), { ...props, "data-page": name });
 
+// Keep the search, scroll position and focused command on return from editing.
+let commandQuery = "",
+  commandFilter = "all",
+  selectedCommand,
+  commandTop = 0;
+const searchWords = (text) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replaceAll("ё", "е")
+    .replace(/хром[ае]?/gu, "chrome")
+    .replace(/гугл/gu, "google")
+    .replace(/телеграмм?/gu, "telegram")
+    .replace(/фа[йе]рфокс/gu, "firefox")
+    .replace(/эдж/gu, "edge")
+    .replace(/(?:фулл? эйч ди|fullhd)/gu, "full hd")
+    .replace(/4\s*к/gu, "4k")
+    .replace(/[.!?]/g, "")
+    .trim();
+
 const pages = {
   main() {
     const off = accessRows().some((r) => r.off);
@@ -164,6 +184,11 @@ const pages = {
                 service: tr(serviceName(prefs.provider)),
               })
             : tr("Turned into text on {computer}", { computer: here() }),
+      ),
+      section(
+        "commands",
+        tr("Commands"),
+        tr("Find an action or name it yourself"),
       ),
       section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
       section(
@@ -559,11 +584,6 @@ const pages = {
   more() {
     return [
       section(
-        "commands",
-        tr("What you can say"),
-        tr("Quick commands that skip your AI"),
-      ),
-      section(
         "instructions",
         tr("Instructions"),
         tr("How Open Sky Next should work with you"),
@@ -622,6 +642,157 @@ const pages = {
     ];
   },
   commands() {
+    const find = h("input.find", {
+      placeholder: tr("Search commands and phrases"),
+      "aria-label": tr("Search commands and phrases"),
+      maxlength: 100,
+      dir: "auto",
+      autocomplete: "off",
+      spellcheck: "false",
+    });
+    find.value = commandQuery;
+    const list = h(".command-list", {
+      "aria-label": tr("Commands"),
+      role: "region",
+    });
+    const message = h("p.tip", { role: "status" });
+    const rows = prefs.commandList.map((c) => [
+      c,
+      searchWords(
+        [c.group, c.title, c.alternate, ...c.terms, ...c.phrases].join(" "),
+      ),
+    ]);
+    function render() {
+      const byGroup = new Map();
+      const words = searchWords(commandQuery).split(/\s+/);
+      for (const [command, index] of rows) {
+        if (commandFilter === "mine" && !command.phrases.length) continue;
+        if (!words.every((word) => index.includes(word))) continue;
+        if (!byGroup.has(command.group)) byGroup.set(command.group, []);
+        byGroup.get(command.group).push(command);
+      }
+      const nodes = [];
+      for (const [group, commands] of byGroup) {
+        nodes.push(h(".lab", { role: "heading", "aria-level": "2" }, group));
+        for (const entry of commands)
+          nodes.push(
+            opens(
+              entry.title,
+              entry.phrases.join(" · "),
+              () => {
+                selectedCommand = entry;
+                commandTop = list.scrollTop;
+                go("commandPhrase");
+              },
+              {
+                "data-command": entry.id,
+                "data-page":
+                  entry.id === selectedCommand?.id ? "commandPhrase" : null,
+              },
+            ),
+          );
+      }
+      message.textContent = nodes.length
+        ? tr("Choose a command to give it your own phrases.")
+        : commandFilter === "mine" && !commandQuery
+          ? tr("Choose a command in All to add your first phrase.")
+          : tr("No commands found. Try a shorter search.");
+      if (commandFilter === "all" && !commandQuery)
+        nodes.push(
+          h(".lab", null, tr("What you can say")),
+          ...pages.commandExamples(),
+        );
+      list.replaceChildren(...nodes);
+      list.scrollTop = 0;
+    }
+    find.oninput = () => {
+      commandQuery = find.value;
+      render();
+    };
+    find.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if (e.key === "ArrowDown" || e.key === "Enter") {
+        e.preventDefault();
+        list.querySelector("button")?.focus();
+      }
+    };
+    const filters = segments(
+      tr("Show"),
+      [
+        ["all", tr("All")],
+        ["mine", tr("My phrases")],
+      ],
+      commandFilter,
+      (value) => {
+        commandFilter = value;
+        render();
+      },
+    );
+    render();
+    return [find, row(tr("Show"), "", filters), message, list];
+  },
+  commandPhrase() {
+    const item = selectedCommand;
+    const area = h("textarea.area", {
+      "aria-label": tr("My phrases"),
+      dir: "auto",
+      maxlength: 400,
+      spellcheck: "false",
+      placeholder: tr("Write a phrase you would say aloud"),
+    });
+    area.defaultValue = item.phrases.join("\n");
+    const info = tip(
+      tr(
+        "Saved on this computer. Remove all lines and save to clear your phrases.",
+      ),
+    );
+    const error = h("p.tip.warn", { role: "alert", hidden: true });
+    const save = btn("pri", tr("Save"), async () => {
+      if (save.disabled) return;
+      save.disabled = true;
+      area.readOnly = true;
+      try {
+        const phrases = area.value
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        await set("commandPhrases", { id: item.id, phrases });
+        if (page === "commandPhrase" && area.isConnected) go("commands");
+      } catch (e) {
+        area.readOnly = false;
+        info.hidden = true;
+        error.hidden = false;
+        error.textContent = tr(reason(e));
+        area.setAttribute("aria-invalid", "true");
+        area.focus();
+      }
+    });
+    area.oninput = () => {
+      error.hidden = true;
+      info.hidden = false;
+      area.removeAttribute("aria-invalid");
+      save.disabled = false;
+    };
+    const detail = item.id.startsWith("close.")
+      ? tr("Closes one window on the selected screen.")
+      : item.scope === "browser"
+        ? tr("Select a browser tab first.")
+        : item.scope === "document"
+          ? tr("Select a document editor first.")
+          : item.alternate;
+    return [
+      row(item.title, detail, ""),
+      h(".lab", null, tr("Up to five phrases, one per line")),
+      area,
+      info,
+      error,
+      two(
+        btn("sec", tr("Cancel"), () => go("commands")),
+        save,
+      ),
+    ];
+  },
+  commandExamples() {
     const own = prefs.languages.find((l) => l.id === prefs.language)?.examples;
     return [
       h(
@@ -703,7 +874,8 @@ const titles = {
   access: ["Access", "main"],
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
-  commands: ["What you can say", "more"],
+  commands: ["Commands", "main"],
+  commandPhrase: ["My phrases", "commands"],
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],
 };
@@ -839,6 +1011,14 @@ function go(next) {
   stopRecording();
   const settings = $("settings");
   const from = page;
+  if (next === "commandPhrase" && !selectedCommand) next = "commands";
+  if (next === "commands" && from !== "commandPhrase") {
+    commandQuery = "";
+    commandFilter = "all";
+    selectedCommand = undefined;
+    commandTop = 0;
+  }
+  settings.classList.toggle("command-page", next === "commands");
   const [title, back] = titles[next] || [];
   if (back === from) positions.set(from, settings.scrollTop);
   page = next;
@@ -847,11 +1027,17 @@ function go(next) {
   // Returning to the main page brings back the command bar. Fit the
   // shorter scroll area first or the browser clamps the saved position.
   refresh();
+  if (next === "commands")
+    settings.querySelector(".command-list").scrollTop = commandTop;
   settings.scrollTop = opener ? (positions.get(next) ?? 0) : 0;
   if (opener) return opener.focus();
   // Start at the search field or the title, so Tab reaches the controls next.
-  if (next !== "main")
-    settings.querySelector("input.find, [role=heading]").focus();
+  if (next === "commandPhrase") settings.querySelector("textarea").focus();
+  else if (next !== "main")
+    (
+      settings.querySelector("input.find") ||
+      settings.querySelector("[role=heading]")
+    ).focus();
 }
 function openSettings(next = "main") {
   if (prefs?.wayland) return;
@@ -861,10 +1047,13 @@ function openSettings(next = "main") {
   positions.clear();
   page = "";
   $("settings").hidden = false;
-  go(Object.hasOwn(pages, next) ? next : "main");
+  go(Object.hasOwn(titles, next) && next !== "commandPhrase" ? next : "main");
 }
 function closeSettings() {
   stopRecording();
+  selectedCommand = undefined;
+  commandQuery = "";
+  $("settings").classList.remove("command-page");
   $("settings").hidden = true;
   $("settings").replaceChildren();
   panel.classList.remove("paged");
@@ -888,7 +1077,13 @@ function applyPrefs(next) {
   if (
     !page ||
     recording ||
-    ["instructions", "models", "language"].includes(page)
+    [
+      "instructions",
+      "models",
+      "language",
+      "commands",
+      "commandPhrase",
+    ].includes(page)
   )
     return;
   const top = $("settings").scrollTop;
@@ -908,7 +1103,12 @@ $("gear").onclick = () =>
 function leaveSettings() {
   if ($("settings").hidden || recording) return;
   const area = $("settings").querySelector("textarea");
-  if (area && area.value !== prefs.preferences) return;
+  if (
+    area &&
+    area.value !==
+      (page === "commandPhrase" ? area.defaultValue : prefs.preferences)
+  )
+    return;
   if (page === "access" && accessRows().some((r) => r.off)) return;
   closeSettings();
 }

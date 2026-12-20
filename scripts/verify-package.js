@@ -51,6 +51,7 @@ module.exports = async ({
     "/app/local-gateway.js",
     "/app/controls/landmarks.js",
     "/app/window-command.js",
+    "/app/command-catalog.js",
     "/app/windows-state.js",
     "/app/voice-turn.js",
     "/app/windows-apps.js",

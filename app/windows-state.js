@@ -79,6 +79,9 @@ function native() {
     "void *FindWindowExW(void *,void *,const char16_t *,const char16_t *)",
   );
   const visible = u.func("int IsWindowVisible(void *)");
+  const exists = u.func("int IsWindow(void *)");
+  const post = u.func("int PostMessageW(void *,uint32_t,uintptr_t,intptr_t)");
+  const focus = u.func("int SetForegroundWindow(void *)");
   const enabled = u.func("int IsWindowEnabled(void *)");
   const window = u.func("void *GetWindow(void *,uint32_t)");
   const style = u.func("int32_t GetWindowLongW(void *,int)");
@@ -199,11 +202,24 @@ function native() {
     // Never choose a named window out of an incomplete enumeration.
     return [];
   }
+  function closeStatus(id, pid) {
+    if (!exists(id)) return "closed";
+    const current = [0];
+    if (!owner(id, current) || current[0] !== pid) return "changed";
+    if (!enabled(id)) return "dialog";
+    return visible(id) ? "open" : "hidden";
+  }
   return (instance = {
     display,
     foreground,
     windows,
     snapshot,
+    closeStatus,
+    // WM_CLOSE lets the app show its own save or before-unload prompt.
+    // Never dismiss a prompt and never terminate a process.
+    close: (id, pid) =>
+      closeStatus(id, pid) === "open" && !!post(id, 0x10, 0, 0),
+    focus: (id) => !!focus(id),
     show: (id, action) =>
       Object.hasOwn(shows, action) && !!show(id, shows[action]),
   });

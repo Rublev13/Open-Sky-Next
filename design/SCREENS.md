@@ -2,7 +2,7 @@
 
 # Every screen
 
-106 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+108 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
@@ -11,7 +11,7 @@
 - [The bar](#the-bar) (11)
 - [Asking first](#asking-first) (8)
 - [On screen marks](#on-screen-marks) (4)
-- [Settings](#settings) (18)
+- [Settings](#settings) (20)
 - [Menus](#menus) (6)
 - [When something is off](#when-something-is-off) (14)
 - [Updates](#updates) (5)
@@ -377,7 +377,7 @@
 
 ### Settings
 
-`settings` · Eight rows. Each says its current value.
+`settings` · Commands are one step from the main page.
 
 <img src="screens/settings.jpg" width="500" alt="Settings" />
 
@@ -465,11 +465,23 @@
 
 <img src="screens/settings-more.jpg" width="500" alt="More" />
 
-### What you can say
+### Commands
 
-`settings-commands` · Examples to copy, not a manual.
+`settings-commands` · Windows · Search by action or by a personal phrase.
 
-<img src="screens/settings-commands.jpg" width="500" alt="What you can say" />
+<img src="screens/settings-commands.jpg" width="500" alt="Commands" />
+
+### My phrases
+
+`settings-command-phrase` · Windows · Choose a command, add a phrase, then save or cancel.
+
+<img src="screens/settings-command-phrase.jpg" width="500" alt="My phrases" />
+
+### Phrase already used
+
+`settings-command-conflict` · Windows · Keep the draft and explain which phrases people can use.
+
+<img src="screens/settings-command-conflict.jpg" width="500" alt="Phrase already used" />
 
 ### Instructions
 

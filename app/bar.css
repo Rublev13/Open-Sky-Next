@@ -90,6 +90,24 @@
 #settings {
   padding-bottom: 8px;
 }
+#settings.command-page:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.command-page > :not(.command-list) {
+  flex: none;
+}
+.command-list {
+  min-height: 84px;
+  max-height: 428px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px;
+  margin: 0 -8px;
+}
+.command-list:empty {
+  min-height: 0;
+}
 .paged #command {
   display: none;
 }
@@ -106,6 +124,9 @@
 }
 .head .rnd {
   background: none;
+}
+.head .rnd:last-child {
+  margin-inline-start: auto;
 }
 .head .rnd:hover {
   background: var(--color-fill);

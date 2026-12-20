@@ -456,6 +456,10 @@ On a Mac and on Windows, voice works as soon as you install Opensky. A speech pr
 
 ## Built-in commands
 
+**Open Sky Next 0.9.7** adds a searchable Commands page and a personal phrase editor. Say “Show commands” or “Покажи команды”, or choose **Settings → Commands**. Pick a row, enter up to five short phrases on separate lines, then choose Save. Searching includes the Russian and English names and your saved phrases. The list depends on the platform. An app still needs to be installed.
+
+On Windows “Close Google Chrome” asks one Chrome window on the selected screen to close. The foreground window wins if it matches. Otherwise exactly one candidate must exist on that screen. The app can ask you to save. Closing an entire browser window can close its tabs. “Close tab” is a separate shortcut in the foreground browser. Switching to a named window restores it if minimized. Display selection supports numbers, directions and an unambiguous resolution. Media controls issue one fixed media key.
+
 **Open Sky Next 0.9.6** supports Windows launches from fixed paths or app IDs, single-window minimize, maximize and restore, and switching the shared display. A specific app name identifies an unambiguous window on the selected monitor. An unqualified restore can use the last minimized window for up to a minute while the foreground remains unchanged. Model output cannot call these window state or display selection shortcuts.
 
 A local expression can be answered without a desktop action. On an explicit Calculator request, or the next expression within a minute of directly opening Calculator, the client can also display a simple integer calculation in a verified, blank Microsoft Calculator window. The follow-up never opens a new window. The answer remains in the bar if native execution is unavailable. An exact button name uses a single matching accessible button, normal review and revalidation. Number filtering applies before the badge limit.
@@ -481,17 +485,21 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 | --- | --- |
 | **CMD-1** | The whole sentence has to match. “Scroll down and then send it” isn’t a built-in command, so it goes to your AI in one piece. |
 | **CMD-2** | “Hey Opensky”, “can you” and “please” are fine, but not needed. “Hey Opensky” doesn’t turn on the microphone. |
-| **CMD-3** | Built-in commands that you say or type run without a question, because you asked for exactly that. |
+| **CMD-3** | Direct commands use local actions. The selected review policy still applies to protected steps, including window closing in the strict mode. |
 | **CMD-4** | What comes after `type` is typed as it is, even if it looks like a command. |
 | **CMD-5** | “A little more” only works within 15 seconds of scrolling, and it scrolls the same way. |
 | **CMD-6** | `open` only starts apps on a fixed list. Opensky never searches for a program by a name it was given. |
 | **CMD-7** | “Press Command A” and “Press Command+A” mean the same local shortcut. A shortcut must end with exactly one key, which can have a name like “Page Down”. |
+| **CMD-8** | A personal phrase selects one fixed action. Only a whole typed request or a final local transcript can match it. Reserved phrases, duplicates and extra fields cannot replace a command. |
+| **CMD-9** | Only the same verified window on the selected screen can receive a close request. Send it once, never dismiss prompts and never kill the process. |
 
 ### Screens
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="design/screens/settings-commands.jpg" width="280" alt="What you can say"><br>What you can say<br><code>settings-commands</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-commands.jpg" width="280" alt="Commands"><br>Commands<br><code>settings-commands</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-command-phrase.jpg" width="280" alt="My phrases"><br>My phrases<br><code>settings-command-phrase</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-command-conflict.jpg" width="280" alt="Phrase already used"><br>Phrase already used<br><code>settings-command-conflict</code></td>
 </tr>
 </table>
 
@@ -804,7 +812,7 @@ Settings open inside the bar, one page at a time. There’s no Save button, exce
 | **Shortcut** | The keys that open Opensky | Ctrl + Space |
 | **Show Opensky in** | Menu bar or tray, Dock or taskbar, or both | Both |
 | **Open at login** | Whether it starts with your computer | Off |
-| **More → What you can say** | Nothing. It’s a list to try | |
+| **Commands** | Search, add or remove personal phrases for built-in actions | No personal phrases |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
 | **More → Screen to share until you quit** | Which display Opensky sees, marks and records on a Mac or Windows with multiple displays | Main screen |
 | **More → Slower mouse** | Moves slowly, so you can follow along | Off |
@@ -1001,7 +1009,7 @@ Opensky keeps these in its own folder.
 
 | File | What’s in it |
 | --- | --- |
-| `preferences.json` | Your settings and instructions as plain text, and your keys, encrypted |
+| `preferences.json` | Settings, personal phrases and instructions as plain text, and keys encrypted |
 | `workflows.json` | Your workflows, as plain text |
 | `models/` | The private AI, if you downloaded it |
 | `connector/` | Codex and its desktop tool host for ChatGPT. If an older copy lacks the host, choose ChatGPT in setup to add it from the verified package. |

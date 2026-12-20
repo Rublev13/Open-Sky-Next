@@ -90,6 +90,13 @@ const {
   listensOnOpen,
 } = require("./providers");
 const { setOption } = require("./options");
+const {
+  CommandCatalog,
+  commandHelp,
+  browserApp,
+  appLabel,
+  mediaLabels,
+} = require("./command-catalog");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { stopPhrase, listeningNote } = require("./voice-turn");
@@ -222,6 +229,7 @@ function setupHandler(name, fn) {
   if (!waylandOnly) ipcMain.handle(name, fn);
 }
 const shortcuts = new LocalCommands();
+const commandCatalog = new CommandCatalog(process.platform);
 const windowCommands = new WindowCommands(() =>
   require("./windows-state").native(),
 );
@@ -650,7 +658,7 @@ function write(next) {
 async function switchScreen(query) {
   calculatorUntil = 0;
   const screens = workScreen.options(true);
-  const selected = resolveScreen(query, screens);
+  const selected = resolveScreen(query, screens, workScreen.all());
   const message = screenMessage(
     selected,
     screens.indexOf(selected),
@@ -713,7 +721,13 @@ function change(name, value) {
     refreshSettings();
     return settings();
   }
-  const next = setOption(config, name, value);
+  const next =
+    name === "commandPhrases"
+      ? {
+          ...config,
+          commandPhrases: commandCatalog.update(config.commandPhrases, value),
+        }
+      : setOption(config, name, value);
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
@@ -768,6 +782,10 @@ function settings() {
     language: languageCode(config.language),
     languages: languageCatalog(),
     preferences: config.preferences || "",
+    commandList: commandCatalog.list(
+      config.commandPhrases,
+      replyLanguage() === "ru",
+    ),
     slow: !!config.slow,
     reviewMode: reviewMode(),
     shareControls: config.shareControls === true,
@@ -1203,10 +1221,11 @@ function choose(id) {
   if (id === "show") return open();
   // Settings has boxes to type in, such as for a key. While Opensky listens,
   // the bar would give the keyboard back to another app at the first sound.
-  if (id === "settings" && voice) stop();
+  if ((id === "settings" || id === "commands") && voice) stop();
   show({ listen: false });
   if (id === "listen") ui("listen");
   if (id === "settings") ui("open", "main");
+  if (id === "commands") ui("open", "commands");
 }
 // Opening the bar starts listening. Coming back to one that was only out of
 // the way, or opening it for something else, doesn't.
@@ -1737,6 +1756,38 @@ async function openProgram(name) {
     });
   else await shell.openExternal(target);
 }
+// A built-in is selected only from the user's bar or final local transcript.
+// The provider, the work screen and a saved workflow cannot supply a binding.
+function namedCommand(text) {
+  return commandCatalog.match(
+    text,
+    languageCode(config.language),
+    config.commandPhrases,
+  );
+}
+function quickStep(command) {
+  if (command?.site === "youtube") return directWebsite("Open YouTube");
+  if (command?.step) return { ...command.step };
+}
+function quickAction(step, command) {
+  // Use the ordinary review path for sensitive shortcuts. A direct command
+  // can be handled without a screen only when its effect is known.
+  const checkReview = command && needsReview(step) && reviewMode() === "all";
+  return act([step], !checkReview, command?.scope);
+}
+function requireScope(scope) {
+  if (!scope) return;
+  const app = frontApp()?.id;
+  if (scope === "browser" && !browserApp(app))
+    throw Error("Paused · Select a browser tab first.");
+  if (
+    scope === "document" &&
+    !/^(?:(?:notepad|winword|excel|powerpnt)\.exe|com\.apple\.(?:TextEdit|iWork\.(?:Pages|Numbers|Keynote))|com\.microsoft\.(?:Word|Excel|Powerpoint))$/i.test(
+      app || "",
+    )
+  )
+    throw Error("Paused · Select a document editor first.");
+}
 async function changeWindow(command) {
   shortcuts.reset();
   numbers.clear();
@@ -1747,7 +1798,7 @@ async function changeWindow(command) {
   countInput();
   const token = (executing = epoch);
   const { signal } = guard;
-  const clicks = driver.clicks?.(),
+  let clicks = driver.clicks?.(),
     strokes = driver.strokes?.();
   const safe = () =>
     token === epoch &&
@@ -1757,9 +1808,39 @@ async function changeWindow(command) {
     !driver.pressing?.() &&
     driver.clicks?.() === clicks &&
     driver.strokes?.() === strokes &&
-    (!bar.isFocused() || (command.app && stillHoldingFocus()));
+    (!bar.isFocused() ||
+      ((command.app || command.media) && stillHoldingFocus()));
+  const confirm = async (target) => {
+    const text = command.media
+      ? mediaLabels.get(command.media)?.[ru ? 1 : 0]
+      : appLabel(target.app);
+    if (!text || !safe() || signal.aborted) return false;
+    const answer = await guard.approve({
+      step: { action: command.media ? "media_key" : "close_window", text },
+      signal,
+    });
+    if (!answer || signal.aborted || token !== epoch) return false;
+    // Discount only the input used by the separate approval window.
+    if (answer === "click" && Number.isInteger(clicks)) clicks++;
+    if (answer === "keys") strokes = driver.strokes?.();
+    return safe();
+  };
   let result;
   try {
+    if (command.media) {
+      if (
+        !mediaLabels.has(command.media) ||
+        !safe() ||
+        signal.aborted ||
+        (reviewMode() === "all" && !(await confirm())) ||
+        signal.aborted ||
+        !safe()
+      )
+        return windowMessage("cancelled", ru);
+      driver.media(command.media);
+      result = command.action;
+      return tr("Done");
+    }
     if (
       refusedFocus &&
       !command.app &&
@@ -1769,6 +1850,7 @@ async function changeWindow(command) {
       return windowMessage("changed", ru);
     result = await windowCommands.change(command, {
       bounds: guard.bounds(),
+      confirm: reviewMode() === "all" ? confirm : undefined,
       signal,
       safe,
       wait: delay,
@@ -1892,12 +1974,12 @@ function countInput() {
   }, 10);
   counting.unref?.();
 }
-async function act(steps, localOnly = false) {
+async function act(steps, localOnly = false, scope) {
   validate(steps);
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
   const token = epoch;
-  const result = await runBatch(steps, localOnly);
+  const result = await runBatch(steps, localOnly, undefined, scope);
   if (
     token === epoch &&
     process.platform === "win32" &&
@@ -1911,13 +1993,13 @@ async function act(steps, localOnly = false) {
 }
 // A workflow resolves names as the desktop changes. Keep ownership of the
 // desktop and the expected pointer for the entire sequence, including waits.
-async function runBatch(steps, localOnly, resolveStep) {
+async function runBatch(steps, localOnly, resolveStep, scope) {
   if (executing === epoch || reviewing())
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
   countInput();
   try {
-    return await execute(steps, localOnly, resolveStep);
+    return await execute(steps, localOnly, resolveStep, scope);
   } finally {
     if (executing === token) executing = undefined;
   }
@@ -1944,7 +2026,7 @@ async function keyboardTarget(signal, check, expected) {
   if (!target) throw Error("Paused · The target changed. Ask again.");
   return target;
 }
-async function execute(steps, localOnly, resolveStep) {
+async function execute(steps, localOnly, resolveStep, scope) {
   if (typedDuringVoice()) guard.concurrent = true;
   disarm();
   if (!localOnly) shortcuts.reset();
@@ -2046,6 +2128,7 @@ async function execute(steps, localOnly, resolveStep) {
       a === "type" || a === "press"
         ? await keyboardTarget(signal, check)
         : null;
+    requireScope(scope);
     const checkKeys = async () => {
       const changed = "Paused · The target changed. Ask again.";
       if (
@@ -2250,6 +2333,7 @@ async function execute(steps, localOnly, resolveStep) {
     }
     if (a === "press") {
       await checkKeys();
+      requireScope(scope);
       // Otherwise our global stop shortcut intercepts Escape before it
       // reaches the active app (e.g. leaving a text box in Excalidraw).
       const sendEscape =
@@ -2398,11 +2482,29 @@ function connect(forSpeech = false) {
         stop();
         return Promise.resolve("");
       }
-      const screen = !linux && live?.speech?.recognize && screenCommand(text);
+      const local = !!live?.speech?.recognize;
+      if (local && commandHelp(text)) {
+        choose("commands");
+        return Promise.resolve("");
+      }
+      const named = local && namedCommand(text);
+      const screen = !linux && local && (named?.screen || screenCommand(text));
       if (screen) return switchScreen(screen);
       const math = localMath(text);
-      const state = live?.speech?.recognize && localWindow(text);
+      const state = local && (named?.window || localWindow(text));
       if (state) return changeWindow(state);
+      if (named?.media)
+        return changeWindow({ action: "media", media: named.media });
+      if (named?.numbers) return navigate(named.numbers);
+      const step = quickStep(named);
+      if (step) {
+        shortcuts.reset();
+        numbers.clear();
+        return quickAction(step, named).then((result) => {
+          shortcuts.completed(step);
+          return result || tr("Done");
+        });
+      }
       const website = directWebsite(text);
       if (website) return act([website], true).then(() => tr("Done"));
       if (math) return localCalculation(math);
@@ -2852,10 +2954,17 @@ ipcMain.on("next", (event, act, updateRequest) => {
 });
 async function run(input) {
   acted = false;
+  if (commandHelp(input)) return choose("commands");
+  const named = namedCommand(input);
   const screenRequest =
-    !linux && (!voice || live?.speech?.recognize) && screenCommand(input);
+    !linux &&
+    (!voice || live?.speech?.recognize) &&
+    (named?.screen || screenCommand(input));
   if (screenRequest) return switchScreen(screenRequest);
-  const windowRequest = localWindow(input);
+  const windowRequest =
+    named?.window ||
+    localWindow(input) ||
+    (named?.media && { action: "media", media: named.media });
   const math = localMath(input);
   if (math && (!math.inCalculator || process.platform !== "win32")) {
     if (live) live.interrupt();
@@ -2864,11 +2973,14 @@ async function run(input) {
     shortcuts.reset();
     return finish(math.text, "reply");
   }
-  const command = numberCommand(input, numbers.active, config.language);
+  const command =
+    named?.numbers || numberCommand(input, numbers.active, config.language);
   if (command === undefined) numbers.clear();
   const step =
     command === undefined
-      ? directWebsite(input) || shortcuts.match(input, config.language)
+      ? quickStep(named) ||
+        directWebsite(input) ||
+        shortcuts.match(input, config.language)
       : { action: "numbers", command };
   const target = !step && pointTarget(input, config.language);
   const saved = isWorkflow(input);
@@ -2973,7 +3085,7 @@ async function run(input) {
       const result =
         step.action === "numbers"
           ? await navigate(step.command)
-          : await act([step], true);
+          : await quickAction(step, named);
       if (token === epoch) {
         shortcuts.completed(step);
         const done = tr("Done");

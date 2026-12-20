@@ -30,6 +30,14 @@ function listeningNote(reason, language, fallback) {
       : "You asked for one click. I cancelled the extra actions.";
   else if (/You took control|Action cancelled|Cancelled/.test(reason))
     note = ru ? "Действие отменено." : "Action cancelled.";
+  else if (/Select a browser tab first/.test(reason))
+    note = ru
+      ? "Сначала выберите вкладку браузера."
+      : "Select a browser tab first.";
+  else if (/Select a document editor first/.test(reason))
+    note = ru
+      ? "Сначала выберите окно редактора документов."
+      : "Select a document editor first.";
   else if (/target changed|window|shared screen|pointer moved/.test(reason))
     note = ru
       ? "Не удалось определить нужное окно. Выберите его и повторите команду."

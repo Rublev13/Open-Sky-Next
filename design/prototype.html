@@ -4197,7 +4197,7 @@
       const PAGES = {
         main() {
           const bad = off("mic") || off("ctl") || off("scr");
-          return `<div class="glass sheet">${bar("idle", "", { close: 1 })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
+          return `<div class="glass sheet">${bar("idle", "", { close: 1 })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Commands", "Find an action or name it yourself", "", 'data-pg="cmds"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
             "Show Opensky in",
             "",
             `<span class="where" role="group" aria-label="Show Opensky in">${[
@@ -4352,28 +4352,43 @@
         more() {
           return page(
             "More",
-            `${link("What you can say", "Quick commands that skip your AI", "", 'data-pg="cmds"')}${link("Instructions", "How Opensky should work with you", "", 'data-pg="inst"')}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "Up to date", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
+            `${link("Instructions", "How Opensky should work with you", "", 'data-pg="inst"')}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "Up to date", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
           );
         },
         cmds() {
+          const actions = [
+            ["Open Google Chrome", "Start browsing"],
+            ["New Chrome window", ""],
+            ["Minimize Chrome", ""],
+            ["Maximize Chrome", ""],
+            ["Close Google Chrome", "Finish browsing"],
+          ];
           return page(
-            "What you can say",
-            `<div class="cmds">${[
-              ["“Scroll down”", "Any page"],
-              ["“Open Calculator”", "Any app"],
-              ["“Press Command A”", "Any keys"],
-              ["“Type Hello”", "Where you’re typing"],
-              ["“Show numbers”", "Then “Click 6”"],
-              ["“Point to the Search button”", ""],
-              ["“Take a screenshot”", "To the clipboard"],
-              ["“Record 10”", "Seconds of video"],
-            ]
-              .map(([a, b]) => `<div>${a}<span>${b}</span></div>`)
-              .join(
-                "",
-              )}</div><p class="tip">These happen right away, without your AI.</p>`,
-            "more",
+            "Commands",
+            `<input class="find" placeholder="Search commands and phrases" aria-label="Search commands and phrases">${line(
+              "Show",
+              "",
+              seg(
+                "commands",
+                [
+                  ["all", "All"],
+                  ["mine", "My phrases"],
+                ],
+                "all",
+              ),
+            )}<p class="tip">Choose a command to give it your own phrases.</p><div class="lab">Google Chrome</div>${actions.map(([name, phrase]) => link(name, phrase, "", 'data-pg="phrase"')).join("")}<div class="lab">Calculator</div>${link("Open Calculator", "", "", 'data-pg="phrase"')}`,
           );
+        },
+        phrase() {
+          const conflict = S.page === "conflict";
+          return page(
+            "My phrases",
+            `${line("Close Google Chrome", "Closes one window on the selected screen.", "")}<div class="lab">Up to five phrases, one per line</div><textarea class="area" aria-label="My phrases">${conflict ? "Open Calculator" : "Finish browsing\nDone with Chrome"}</textarea>${conflict ? '<p class="tip w" role="alert">This phrase already has a command. Try another one.</p>' : '<p class="tip">Saved on this computer. Remove all lines and save to clear your phrases.</p>'}<div class="two">${b1("Cancel", 'data-pg="cmds"')}${b2("Save", conflict ? "disabled" : 'data-pg="cmds"')}</div>`,
+            "cmds",
+          );
+        },
+        conflict() {
+          return PAGES.phrase();
         },
         inst() {
           return page(
@@ -5782,7 +5797,7 @@
             [
               "settings",
               "Settings",
-              "Eight rows. Each says its current value.",
+              "Commands are one step from the main page.",
               () => sett("main"),
             ],
             [
@@ -5884,9 +5899,24 @@
             ],
             [
               "settings-commands",
-              "What you can say",
-              "Examples to copy, not a manual.",
+              "Commands",
+              "Search by action or by a personal phrase.",
               () => sett("cmds"),
+              "win",
+            ],
+            [
+              "settings-command-phrase",
+              "My phrases",
+              "Choose a command, add a phrase, then save or cancel.",
+              () => sett("phrase"),
+              "win",
+            ],
+            [
+              "settings-command-conflict",
+              "Phrase already used",
+              "Keep the draft and explain which phrases people can use.",
+              () => sett("conflict"),
+              "win",
             ],
             [
               "settings-instructions",

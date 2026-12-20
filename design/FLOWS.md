@@ -224,12 +224,15 @@ flowchart LR
   settings --> settings-ask
   settings --> settings-access
   settings --> settings-shortcut --> settings-shortcut-record
-  settings --> settings-more --> settings-commands
+  settings --> settings-more
+  settings --> settings-commands --> settings-command-phrase
+  settings-command-phrase --> settings-command-conflict
+  settings-command-conflict --> settings-command-phrase
   settings-more --> settings-instructions
   settings-more --> settings-updates
 ```
 
-Settings opens inside the bar, one page at a time. The × on every page closes it, and so does a click anywhere else. Changes apply at once, so there’s no Save, except for instructions.
+Settings opens inside the bar, one page at a time. The × on every page closes it. A click elsewhere keeps unsaved edits open. Instructions and personal phrases have a Save button. Other changes apply at once.
 
 | Page | Contains | Screen |
 | --- | --- | --- |
@@ -241,8 +244,10 @@ Settings opens inside the bar, one page at a time. The × on every page closes i
 | Ask before | Only when it matters, every click and keystroke, never | `settings-ask`, `settings-ask-never` |
 | Access | Each permission, and one test for all of them | `settings-access` |
 | Shortcut | The keys. Press new ones to change them | `settings-shortcut`, `settings-shortcut-record`, `settings-shortcut-taken` |
-| More | Phrases, instructions, slower mouse, updates, setup. Mac and Windows offer a screen choice when multiple displays are connected. Switching screens ends the session. Linux also offers mouse sensitivity | `settings-more` |
-| What you can say | Commands that skip the AI | `settings-commands` |
+| More | Instructions, slower mouse, updates, setup. Mac and Windows offer a screen choice when multiple displays are connected. Switching screens ends the session. Linux also offers mouse sensitivity | `settings-more` |
+| Commands | Search actions or show only commands with personal phrases. Select one to edit it. | `settings-commands` |
+| My phrases | Add up to five phrases. Save the list, cancel the edit or clear every line and save to remove them. | `settings-command-phrase` |
+| Phrase already used | Keep the draft and correct the conflicting phrase before saving. | `settings-command-conflict` |
 | Instructions | Text sent with every request | `settings-instructions` |
 | Updates | Version and last check | `settings-updates` |
 
