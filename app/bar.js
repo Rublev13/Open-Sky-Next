@@ -64,6 +64,7 @@ function resize(width, height) {
 function fit() {
   const width = wantedWidth();
   panel.style.width = width + "px";
+  fitSettings();
   const height = panel.offsetHeight;
   if (!height) return;
   resize(Math.max(width, size.width), Math.max(height, size.height));
@@ -72,13 +73,22 @@ function fit() {
 }
 new ResizeObserver(fit).observe(panel);
 // Long pages scroll inside the sheet, so the bar stays in reach.
+let room;
+function fitSettings() {
+  // Only nested pages hide the command bar. The main page must fit
+  // below it even when the work area shrinks before Chromium resizes.
+  const command = panel.classList.contains("paged") ? 0 : 42;
+  const height = room - command + "px";
+  const style = $("settings").style;
+  if (style.maxHeight !== height) style.maxHeight = height;
+}
 function setRoom(height) {
   // The main process fits the window in DIPs. Chromium can still report
   // the old display for a frame when crossing a monitor boundary.
   const available =
     Number.isFinite(height) && height > 0 ? height : screen.availHeight || 800;
-  const room = Math.max(84, available - 24);
-  $("settings").style.maxHeight = room + "px";
+  room = Math.max(84, available - 24);
+  fitSettings();
   $("sheet").style.maxHeight = room - 42 + "px";
 }
 setRoom();

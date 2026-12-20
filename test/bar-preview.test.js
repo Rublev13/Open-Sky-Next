@@ -180,13 +180,19 @@ function loadBar(options = {}) {
 
 test("settings and replies use the new work area even before Chromium refreshes screen.availHeight", () => {
   const bar = loadBar();
-  assert.equal(bar.get("settings").style.maxHeight, "876px");
+  assert.equal(bar.get("settings").style.maxHeight, "834px");
+  bar.ui("room", 320);
+  assert.equal(bar.get("settings").style.maxHeight, "254px");
+  assert.equal(bar.get("sheet").style.maxHeight, "254px");
+  bar.get("bar").classList.toggle("paged", true);
   bar.ui("room", 320);
   assert.equal(bar.get("settings").style.maxHeight, "296px");
-  assert.equal(bar.get("sheet").style.maxHeight, "254px");
   bar.ui("room", 1040);
   assert.equal(bar.get("settings").style.maxHeight, "1016px");
   assert.equal(bar.get("sheet").style.maxHeight, "974px");
+  bar.get("bar").classList.toggle("paged", false);
+  bar.ui("room", 1040);
+  assert.equal(bar.get("settings").style.maxHeight, "974px");
 });
 test("returning from model selection starts one visible local session only when permitted", async (t) => {
   for (const reason of [

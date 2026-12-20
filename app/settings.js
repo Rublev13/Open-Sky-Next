@@ -844,8 +844,10 @@ function go(next) {
   page = next;
   draw1(title, back, pages[next]());
   const opener = settings.querySelector(`[data-page="${from}"]`);
-  settings.scrollTop = opener ? (positions.get(next) ?? 0) : 0;
+  // Returning to the main page brings back the command bar. Fit the
+  // shorter scroll area first or the browser clamps the saved position.
   refresh();
+  settings.scrollTop = opener ? (positions.get(next) ?? 0) : 0;
   if (opener) return opener.focus();
   // Start at the search field or the title, so Tab reaches the controls next.
   if (next !== "main")

@@ -305,14 +305,40 @@ app
         ["workArea"],
       );
       await check(
-        '$("settings").style.maxHeight === "296px" && $("sheet").style.maxHeight === "254px"',
+        '$("settings").style.maxHeight === "254px" && $("sheet").style.maxHeight === "254px"',
       );
-      await check("innerWidth === 352 && innerHeight <= 297");
+      await check(
+        "innerWidth === 352 && innerHeight <= 297 && innerHeight + 1 >= panel.offsetHeight",
+      );
+      const shortPage = () =>
+        run(`(() => {
+        const el = $("settings");
+        return {
+          page,
+          width: innerWidth,
+          height: innerHeight,
+          panel: panel.offsetHeight,
+          hidden: el.hidden,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          scrollTop: el.scrollTop,
+          bottom: el.getBoundingClientRect().bottom,
+          last: el.lastElementChild?.getBoundingClientRect().bottom,
+        };
+      })()`);
       await run('$("settings").scrollTop = $("settings").scrollHeight');
-      assert(await run('$("settings").scrollTop > 0'));
+      const short = await shortPage();
+      assert(short.scrollTop > 0, JSON.stringify(short));
+      assert(
+        short.bottom <= short.height + 1 && short.last <= short.height + 1,
+        JSON.stringify(short),
+      );
       // Each Back step returns to the row that opened that page.
       const top = await run('$("settings").scrollTop');
       await run(row("More") + ".click()");
+      await check(
+        '$("settings").style.maxHeight === "296px" && panel.offsetHeight <= 297',
+      );
       await run(row("Instructions") + ".click()");
       await run('$("settings").querySelector(".head button").click()');
       assert(await run("document.activeElement === " + row("Instructions")));
@@ -321,10 +347,24 @@ app
       );
       assert(await run("document.activeElement === " + row("More")));
       assert.equal(await run('$("settings").scrollTop'), top);
+      await open("language");
+      await check(
+        '$("settings").style.maxHeight === "296px" && innerHeight + 1 >= panel.offsetHeight',
+      );
+      await run('$("settings").scrollTop = $("settings").scrollHeight');
+      const languages = await shortPage();
+      assert(
+        languages.scrollTop > 0 &&
+          languages.bottom <= languages.height + 1 &&
+          languages.last <= languages.height + 1,
+        JSON.stringify(languages),
+      );
     } finally {
       screen.getDisplayMatching = matchDisplay;
       screen.emit("display-metrics-changed", {}, display, ["workArea"]);
-      await check('$("settings").style.maxHeight !== "296px"');
+      await check(
+        '$("settings").style.maxHeight !== "296px" && $("sheet").style.maxHeight !== "254px"',
+      );
     }
     console.log("Every settings page fits the bar and names its buttons");
 
