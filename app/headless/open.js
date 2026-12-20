@@ -52,9 +52,15 @@ function createOpen({
       : launchers[platform] || "xdg-open";
   return async function open(name) {
     if (folders.includes(name)) {
-      const dir = path.join(home, folderNames[name]);
-      if (!fs.existsSync(dir))
-        throw Error("Could not open the " + name + " folder.");
+      const folder = mac && name === "videos" ? "Movies" : folderNames[name];
+      const dir = path.join(home, folder);
+      let directory = false;
+      try {
+        directory = fs.statSync(dir).isDirectory();
+      } catch {
+        // A missing or unreadable folder has the same user-facing error.
+      }
+      if (!directory) throw Error("Could not open the " + name + " folder.");
       // explorer.exe exits with 1 even on success, so don't wait on it.
       if (mac) await exec(launcher, [dir]);
       else await detach(launcher, [dir], run);

@@ -94,7 +94,68 @@ class BarBounds {
 // of an app that just opened. Nothing on the display moved, so clicks still
 // land where they should.
 const onlyRoom = (metrics) =>
-  !!metrics?.length && metrics.every((metric) => metric === "workArea");
+  Array.isArray(metrics) &&
+  metrics.length > 0 &&
+  metrics.every((metric) => metric === "workArea");
+
+// An XDR headroom notification can have an empty metrics list. Keep the
+// session only when the event and the entire Mac desktop agree. Copy values
+// since display objects can change in place between notifications.
+function geometry(display) {
+  const { x, y, width, height } = display?.bounds ?? {};
+  const { id, rotation, scaleFactor } = display ?? {};
+  if (
+    ![id, x, y, width, height].every(Number.isSafeInteger) ||
+    id === -1 ||
+    id === -10 ||
+    width <= 0 ||
+    height <= 0 ||
+    ![0, 90, 180, 270].includes(rotation) ||
+    !Number.isFinite(scaleFactor) ||
+    scaleFactor <= 0
+  )
+    return null;
+  return [x, y, width, height, rotation, scaleFactor].join(",");
+}
+
+function monitorLayout(screen) {
+  try {
+    const displays = new Map();
+    for (const display of screen.getAllDisplays()) {
+      const key = geometry(display);
+      if (!key || displays.has(display.id)) return null;
+      displays.set(display.id, key);
+    }
+    const primary = screen.getPrimaryDisplay();
+    if (displays.get(primary.id) !== geometry(primary)) return null;
+    return { displays, primary: primary.id };
+  } catch {
+    return null;
+  }
+}
+
+function trackDisplayLayout(screen, platform = process.platform) {
+  if (platform !== "darwin") return (_, metrics) => onlyRoom(metrics);
+  let current = monitorLayout(screen);
+  return (display, metrics) => {
+    const before = current;
+    current = monitorLayout(screen);
+    if (!Array.isArray(metrics) || (metrics.length && !onlyRoom(metrics)))
+      return false;
+    if (
+      !before ||
+      !current ||
+      before.primary !== current.primary ||
+      before.displays.size !== current.displays.size ||
+      current.displays.get(display?.id) !== geometry(display)
+    )
+      return false;
+    for (const [id, key] of before.displays)
+      if (current.displays.get(id) !== key) return false;
+    return true;
+  };
+}
+
 // A WM_DPICHANGED during a cross-monitor move can resize the new bounds
 // using the previous monitor's scale. Reapply once, ignoring pixel rounding.
 function placeWindow(win, bounds, platform = process.platform) {
@@ -122,4 +183,11 @@ function placeBar(win, bounds, screen, driver) {
     Math.round(bounds.height * scaleFactor),
   );
 }
-module.exports = { compact, BarBounds, onlyRoom, placeWindow, placeBar };
+module.exports = {
+  compact,
+  BarBounds,
+  onlyRoom,
+  trackDisplayLayout,
+  placeWindow,
+  placeBar,
+};

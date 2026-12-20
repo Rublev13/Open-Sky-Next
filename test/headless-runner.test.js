@@ -440,6 +440,69 @@ function fakeSpawn(calls) {
   };
 }
 
+test("videos opens Movies on a Mac even when Videos also exists", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-video-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const movies = path.join(home, "Movies");
+  const videos = path.join(home, "Videos");
+  fs.mkdirSync(videos);
+  const calls = [];
+  const exec = async (file, args) => calls.push([file, ...args]);
+  const run = fakeSpawn(calls);
+  const open = createOpen({ platform: "darwin", home, exec, run });
+  await assert.rejects(open("videos"), /Could not open the videos folder/);
+  fs.mkdirSync(movies);
+  const d = desk();
+  const { createSession } = require("../app/headless/cli");
+  const session = createSession({
+    provider: { missing: Error("The video folder must not need a model.") },
+    driver: d.driver,
+    createScreen: () => d.screen,
+    createRunner: (options) =>
+      createRunner({
+        ...options,
+        platform: "darwin",
+        open,
+        delay: async () => {},
+      }),
+    emit: () => {},
+  });
+  try {
+    assert.equal((await session.run("open the videos folder")).ok, true);
+    assert.deepEqual(d.log, []);
+  } finally {
+    await session.close();
+  }
+  await createOpen({ platform: "linux", home, exec, run })("videos");
+  await createOpen({ platform: "win32", home, exec, run })("videos");
+  assert.deepEqual(calls, [
+    ["/usr/bin/open", movies],
+    ["xdg-open", videos],
+    [
+      path.win32.join(process.env.SystemRoot || "C:\\Windows", "explorer.exe"),
+      videos,
+    ],
+  ]);
+});
+
+test("a file with a standard folder name is not an allowed launch target", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-folder-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "Movies"), "file");
+  fs.writeFileSync(path.join(home, "Videos"), "file");
+  const calls = [];
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const open = createOpen({
+      platform,
+      home,
+      exec: async (file, args) => calls.push([file, ...args]),
+      run: fakeSpawn(calls),
+    });
+    await assert.rejects(open("videos"), /Could not open the videos folder/);
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("open uses fixed tables per platform without a shell", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-open-"));
   fs.mkdirSync(path.join(home, "Downloads"));

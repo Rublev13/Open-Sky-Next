@@ -1,6 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { compact, BarBounds, onlyRoom } = require("../app/bar-bounds");
+const {
+  compact,
+  BarBounds,
+  onlyRoom,
+  trackDisplayLayout,
+} = require("../app/bar-bounds");
 
 const area = { x: -1440, y: 30, width: 1440, height: 850 };
 
@@ -124,4 +129,95 @@ test("a Dock or taskbar that makes room isn't a changed display", () => {
     undefined,
   ])
     assert.equal(onlyRoom(metrics), false);
+});
+
+function twoDisplays() {
+  const builtIn = {
+    id: 8,
+    bounds: { x: 0, y: 0, width: 1728, height: 1117 },
+    scaleFactor: 2,
+    rotation: 0,
+    internal: true,
+  };
+  const external = {
+    id: 11,
+    bounds: { x: -1920, y: 37, width: 1920, height: 1080 },
+    scaleFactor: 1,
+    rotation: 0,
+    internal: false,
+  };
+  const screen = {
+    displays: [builtIn, external],
+    getAllDisplays: () => screen.displays,
+    getPrimaryDisplay: () => builtIn,
+  };
+  return { builtIn, external, screen };
+}
+
+test("repeated XDR notifications keep the session when both Mac displays stay put", () => {
+  const { builtIn, external, screen } = twoDisplays();
+  const canKeep = trackDisplayLayout(screen, "darwin");
+  for (let i = 0; i < 13; i++) {
+    // The order of getAllDisplays and HDR metadata are not geometry.
+    builtIn.colorSpace = "change " + i;
+    screen.displays.reverse();
+    assert.equal(canKeep(structuredClone(builtIn), []), true);
+  }
+  external.workArea = { ...external.bounds, height: 1000 };
+  assert.equal(canKeep(external, ["workArea"]), true);
+  assert.equal(canKeep(external, []), true);
+});
+
+test("even empty Mac metrics stop on a real or unverifiable display change", () => {
+  for (const change of [
+    ({ external }) => external.bounds.x--,
+    ({ external }) => external.bounds.y++,
+    ({ external }) => external.bounds.width++,
+    ({ builtIn }) => builtIn.bounds.height++,
+    ({ external }) => (external.scaleFactor = 1.5),
+    ({ external }) => (external.rotation = 90),
+    ({ external }) => (external.id = 31),
+    ({ external }) => (external.id = 8),
+    ({ screen }) => screen.displays.pop(),
+    ({ screen, external }) => screen.displays.push({ ...external, id: 12 }),
+    ({ screen, external }) => (screen.getPrimaryDisplay = () => external),
+    ({ external }) => delete external.scaleFactor,
+    ({ external }) => (external.bounds = null),
+    ({ screen }) =>
+      (screen.getAllDisplays = () => {
+        throw Error("Display service unavailable");
+      }),
+  ]) {
+    const state = twoDisplays();
+    const canKeep = trackDisplayLayout(state.screen, "darwin");
+    change(state);
+    assert.equal(canKeep(state.builtIn, []), false, String(change));
+  }
+});
+
+test("new display events, stale event data and explicit changes still interrupt", () => {
+  const { screen, builtIn, external } = twoDisplays();
+  const canKeep = trackDisplayLayout(screen, "darwin");
+  for (const metrics of [
+    undefined,
+    null,
+    "workArea",
+    ["rotation"],
+    ["bounds"],
+    ["workArea", "scaleFactor"],
+    ["unknown"],
+  ]) {
+    assert.equal(canKeep(builtIn, metrics), false);
+  }
+  assert.equal(canKeep({ ...external, scaleFactor: 2 }, []), false);
+  assert.equal(canKeep({ ...external, id: 14 }, []), false);
+  assert.equal(canKeep(null, []), false);
+  external.bounds.x += 60;
+  assert.equal(canKeep(external, ["bounds"]), false);
+  assert.equal(canKeep(external, []), true);
+  for (const platform of ["win32", "linux"]) {
+    const unchanged = trackDisplayLayout(screen, platform);
+    assert.equal(unchanged(builtIn, []), false);
+    assert.equal(unchanged(builtIn, ["workArea"]), true);
+  }
 });

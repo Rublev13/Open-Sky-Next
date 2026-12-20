@@ -1658,7 +1658,8 @@ app
     }
     // Losing the microphone must also end sharing and leave typing usable.
     await run("beginVoice()");
-    await run(`(async () => {
+    const shareCanvas = () =>
+      run(`(async () => {
       const canvas = document.createElement("canvas");
       const screen = canvas.captureStream(1);
       const original = navigator.mediaDevices.getDisplayMedia;
@@ -1671,7 +1672,23 @@ app
         navigator.mediaDevices.getDisplayMedia = original;
       }
     })()`);
+    await shareCanvas();
     await check('voice && display && window.sharedTrack.readyState==="live"');
+    if (process.platform === "darwin") {
+      const current = screen.getPrimaryDisplay();
+      for (let i = 0; i < 13; i++)
+        screen.emit("display-metrics-changed", {}, current, []);
+      // Wait until earlier release messages could reach the renderer.
+      await run('sky.invoke("settings")');
+      await check('voice && display && window.sharedTrack.readyState==="live"');
+      screen.emit("display-metrics-changed", {}, current, ["scaleFactor"]);
+      await check('!display && window.sharedTrack.readyState==="ended"');
+      await shareCanvas();
+      await check('voice && display && window.sharedTrack.readyState==="live"');
+      console.log(
+        "13 empty Mac display notifications kept audio and sharing live. A scale change ended the share.",
+      );
+    }
     await run('stream.getAudioTracks()[0].dispatchEvent(new Event("ended"))');
     await notice("can’t hear you");
     await check(

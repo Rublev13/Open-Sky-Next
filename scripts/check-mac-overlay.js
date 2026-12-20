@@ -2,13 +2,14 @@
 // own window. The local probe sends no input. Only a disposable GitHub
 // runner can use the second, randomly named fixture for a real AXPress.
 const { app, BrowserWindow, systemPreferences } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const { randomBytes } = require("node:crypto");
 const { setTimeout: wait } = require("node:timers/promises");
 const { createInterface } = require("node:readline");
 const { Worker } = require("node:worker_threads");
 const { once } = require("node:events");
-const { mkdtempSync } = require("node:fs");
+const { mkdtempSync, mkdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const assert = require("node:assert/strict");
@@ -119,6 +120,34 @@ async function external(win, worker, aborted) {
   }
 }
 
+// Exercise the actual launcher only on a temporary, hosted Mac desktop.
+async function openMovies() {
+  const { createOpen } = require("../app/headless/open");
+  const home = mkdtempSync(join(tmpdir(), "osn-movies-"));
+  const movies = join(home, "Movies");
+  mkdirSync(movies);
+  mkdirSync(join(home, "Videos"));
+  let launched = false;
+  const open = createOpen({
+    home,
+    exec: async (file, args) => {
+      assert.equal(file, "/usr/bin/open");
+      assert.deepEqual(args, [movies]);
+      assert.equal(launched, false);
+      await promisify(execFile)(file, args, { timeout: 8000 });
+      launched = true;
+    },
+  });
+  const { LocalCommands } = require("../app/commands");
+  const step = new LocalCommands().match("open the videos folder");
+  assert.deepEqual(step, { action: "open", text: "videos" });
+  await open(step.text);
+  assert.ok(launched);
+  console.log(
+    "The Mac launcher opened Movies with a separate Videos folder present.",
+  );
+}
+
 async function check() {
   if (label) return fixture();
   const trusted = systemPreferences.isTrustedAccessibilityClient(false);
@@ -169,6 +198,7 @@ async function check() {
       "24 covered points returned no target with an intact macOS worker and window. Accessibility trusted:",
       trusted,
     );
+    if (hosted) await openMovies();
   } finally {
     await worker.terminate();
     win.destroy();

@@ -130,7 +130,7 @@ const { permissions, requestMicrophone, OldAccess } = require("./permissions");
 const {
   compact,
   BarBounds,
-  onlyRoom,
+  trackDisplayLayout,
   placeWindow,
   placeBar,
 } = require("./bar-bounds");
@@ -3480,9 +3480,10 @@ else
       )
         open();
     });
+    const canKeepSession = trackDisplayLayout(screen);
     function displayChanged(_, display, metrics) {
       if (bar.isDestroyed()) return;
-      if (onlyRoom(metrics)) return position();
+      if (canKeepSession(display, metrics)) return position();
       if (mcp) {
         stop();
         return;
