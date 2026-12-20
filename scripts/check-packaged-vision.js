@@ -1,6 +1,8 @@
 // Electron loads entry points via its own bootstrap. Use the same image
 // decoder and rectangle measurements as the application, in a fresh profile.
-const { app } = require("electron");
+// On hosts that only permit the installed app, an explicit server check
+// uses the two PNGs directly. It never starts an unsandboxed Electron.
+const app = process.versions.electron ? require("electron").app : null;
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync } = require("node:fs");
 const { createInterface } = require("node:readline");
@@ -77,18 +79,26 @@ async function downloadAndCheck(programs) {
   }
 }
 
-app.setPath("userData", mkdtempSync(join(tmpdir(), "osn-vision-")));
-app.dock?.hide();
-app
-  .whenReady()
-  .then(async () => {
-    const [folder, programs] = process.argv.slice(2);
-    if (!folder || !programs) throw Error("Supply model and llama folders.");
-    if (folder === "--download") await downloadAndCheck(programs);
-    else await check(folder, programs);
-  })
-  .then(() => app.exit(0))
-  .catch((error) => {
+async function main(args) {
+  if (app) {
+    app.setPath("userData", mkdtempSync(join(tmpdir(), "osn-vision-")));
+    app.dock?.hide();
+    await app.whenReady();
+  } else if (args.shift() !== "--server-only") {
+    throw Error("Use Electron for desktop decoding or request --server-only.");
+  }
+  const [folder, programs] = args;
+  if (!folder || !programs || args.length !== 2)
+    throw Error("Supply model and llama folders.");
+  if (folder === "--download") await downloadAndCheck(programs);
+  else await check(folder, programs);
+  if (!app) console.log("Verified both server frames without desktop decoding");
+}
+main(process.argv.slice(2)).then(
+  () => app?.exit(0),
+  (error) => {
     console.error(error);
-    app.exit(1);
-  });
+    if (app) app.exit(1);
+    else process.exitCode = 1;
+  },
+);

@@ -27,6 +27,7 @@ jobs:
           - { runner: macos-15, package: mac-arm64.dmg }
           - { runner: macos-15-intel, package: mac-x64.dmg }
           - { runner: ubuntu-22.04, package: linux-x64.AppImage }
+          - { runner: ubuntu-22.04, package: linux-amd64.deb }
           - { runner: ubuntu-24.04, package: linux-amd64.deb }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -105,6 +106,19 @@ jobs:
           "$root/visible" "$pid"
           sleep 2
           kill -0 "$pid"
+      - name: Install the verified DEB or prepare the AppImage desktop
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          sudo -n apt-get update -qq
+          if [[ "$PACKAGE" == *.AppImage ]]; then
+            sudo -n apt-get install -y --no-install-recommends xdotool
+          else
+            sudo -n apt-get install -y --no-install-recommends xdotool "./$PACKAGE"
+          fi
       - name: Set up Node for local inference
         if: inputs.local_model
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -116,6 +130,7 @@ jobs:
         shell: bash
         env:
           PACKAGE: ${{ matrix.package }}
+          TEST_IMAGE: ${{ matrix.runner }}
         run: |
           set -euo pipefail
           node scripts/check-lockfile.js
@@ -132,17 +147,23 @@ jobs:
                 "./$PACKAGE" --appimage-extract >/dev/null
                 resources="$PWD/squashfs-root/resources"
               else
-                dpkg-deb --extract "$PACKAGE" "$RUNNER_TEMP/model-deb"
-                matches=("$RUNNER_TEMP"/model-deb/opt/*/resources)
-                test "${#matches[@]}" = 1
-                resources="${matches[0]}"
+                installed="$(readlink -f "$(command -v open-sky-next)")"
+                resources="$(dirname "$installed")/resources"
               fi
               ;;
           esac
           test -f "$resources/app.asar"
           node scripts/check-gigaam.js "$resources/gigaam" --sample
           node scripts/check-whisper.js "$resources/whisper"
-          "${node_cmd[@]}" scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
+          if [[ "$TEST_IMAGE" == ubuntu-24.04 ]]; then
+            # Ubuntu confines the installed app separately from the npm
+            # Electron runtime. Use the installed server and keep the OS
+            # policy intact. The same DEB gets both desktop decodes on 22.04.
+            test "$PACKAGE" = linux-amd64.deb
+            node scripts/check-packaged-vision.js --server-only --download "$resources/llama"
+          else
+            "${node_cmd[@]}" scripts/start.js scripts/check-packaged-vision.js --download "$resources/llama"
+          fi
       - name: Launch AppImage via FUSE or the installed Debian package on X11
         if: runner.os == 'Linux'
         shell: bash
@@ -150,14 +171,11 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: |
           set -euo pipefail
-          sudo -n apt-get update -qq
           if [[ "$PACKAGE" == *.AppImage ]]; then
-            sudo -n apt-get install -y --no-install-recommends xdotool
             test -c /dev/fuse
             chmod +x "$PACKAGE"
             executable="$PWD/$PACKAGE"
           else
-            sudo -n apt-get install -y --no-install-recommends xdotool "./$PACKAGE"
             executable="$(command -v open-sky-next)"
           fi
           xvfb-run -a bash -euo pipefail -s -- "$executable" <<'RUN_APP'
