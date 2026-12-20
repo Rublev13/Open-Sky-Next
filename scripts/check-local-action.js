@@ -15,6 +15,9 @@ function chunk(name, data) {
   return block;
 }
 function button(rgb) {
+  return buttonFrame(rgb).url;
+}
+function buttonFrame(rgb) {
   const width = 800,
     height = 480;
   const header = Buffer.alloc(13);
@@ -28,15 +31,34 @@ function button(rgb) {
     if (y >= 150 && y < 330)
       for (let x = 250; x < 550; x++) buffer.set(rgb, line + 1 + x * 3);
   }
-  return (
+  const url =
     "data:image/png;base64," +
     Buffer.concat([
       Buffer.from("89504e470d0a1a0a", "hex"),
       chunk("IHDR", header),
       chunk("IDAT", deflateSync(buffer)),
       chunk("IEND", Buffer.alloc(0)),
-    ]).toString("base64")
-  );
+    ]).toString("base64");
+  return {
+    url,
+    getSize: () => ({ width, height }),
+    // The test server can run without an Electron window. Feed the app's
+    // landmark code the same opaque BGRA pixels as nativeImage. Read the
+    // actual RGB scanlines used by the PNG encoder, never a target position.
+    toBitmap() {
+      const bitmap = Buffer.alloc(width * height * 4, 255);
+      let dest = 0;
+      for (let y = 0; y < height; y++) {
+        let src = y * (width * 3 + 1) + 1;
+        for (let x = 0; x < width; x++, src += 3, dest += 4) {
+          bitmap[dest] = buffer[src + 2];
+          bitmap[dest + 1] = buffer[src + 1];
+          bitmap[dest + 2] = buffer[src];
+        }
+      }
+      return bitmap;
+    },
+  };
 }
 
 async function checkButton([mode, value, programs], fixture, serverOptions) {
@@ -63,9 +85,11 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
         ? require("../app/codex").Subscription
         : LocalVision;
   const desktop = !fixture && !!process.versions.electron;
-  const frames = fixture
+  const packaged = !fixture && mode === "here" && !!programs;
+  const generated = fixture
     ? null
-    : [button([12, 48, 250]), button([12, 180, 28])];
+    : [buttonFrame([12, 48, 250]), buttonFrame([12, 180, 28])];
+  const frames = generated?.map(({ url }) => url);
   const seen = new Set();
   const decoded = new Set();
   const start = Date.now();
@@ -87,10 +111,21 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
         return url;
       },
     }),
-    ...((fixture || desktop) && {
+    ...((fixture || desktop || packaged) && {
       decode: (data) => {
+        if (fixture)
+          return require("electron").nativeImage.createFromDataURL(data);
+        const index = frames.indexOf(data);
+        assert.ok(index >= 0);
+        const source = generated[index];
+        if (!desktop) {
+          decoded.add(index);
+          return source;
+        }
         const image = require("electron").nativeImage.createFromDataURL(data);
-        if (desktop && !image.isEmpty()) decoded.add(frames.indexOf(data));
+        assert.deepEqual(image.getSize(), source.getSize());
+        assert.ok(image.toBitmap().equals(source.toBitmap()));
+        decoded.add(index);
         return image;
       },
     }),
@@ -181,13 +216,14 @@ async function checkButton([mode, value, programs], fixture, serverOptions) {
     report("Model turn completed");
     assert.equal(actions.length, 1, JSON.stringify({ actions, answer }));
     if (!fixture) assert.deepEqual([...seen], [0, 1]);
-    if (desktop) {
+    if (desktop || packaged) {
       assert.deepEqual(
         [...decoded],
         [0, 1],
-        "Expected the desktop image decoder on both frames",
+        "Expected the app to measure both images with matching pixels",
       );
-      report("Verified both desktop image decodes");
+      if (desktop) report("Verified both desktop image decodes");
+      else report("Verified both generated bitmaps for the packaged server");
     }
     const [step] = actions;
     assert.match(answer, fixture?.ru ? /готово|\bdone\b/iu : /\bdone\b/i);
