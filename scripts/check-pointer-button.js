@@ -137,6 +137,23 @@ async function exercisePointer(proc, lines, name, at) {
     }
   };
   const access = platformAccess();
+  // A hosted VM has to compile the inline UIA helper on a cold desktop.
+  // Give the probe a separate timing budget and verify the actual UIA
+  // response. A timeout alone must never pass this test as "unsent".
+  let pointerOnly = false;
+  access.limit = 6500;
+  access.adapter = createAdapter(
+    (...args) => {
+      const child = spawn(...args);
+      let response = "";
+      child.stdout.on("data", (chunk) => {
+        response += chunk;
+        if (/"pointerOnly"\s*:\s*true\b/.test(response)) pointerOnly = true;
+      });
+      return child;
+    },
+    { timeout: 6000 },
+  );
   const guard = new Guard({
     access,
     bounds: () => ({ x: 0, y: 0, width: metric(0), height: metric(1) }),
@@ -147,11 +164,22 @@ async function exercisePointer(proc, lines, name, at) {
   try {
     check();
     access.warm();
+    const start = Date.now();
+    let focused;
+    while (!focused && Date.now() - start < 10000) {
+      check();
+      await wait(100);
+      focused = await access.focus();
+    }
+    assert.ok(focused?.window, "Waiting for the WPF keyboard focus failed");
+    console.log("Cold keyboard helper ready in", Date.now() - start, "ms");
     await guard.observe(read(), true);
     const item = (await guard.observation.map).find(
       (i) => i.name === name && i.role === "button",
     );
     assert.ok(item, "Expected our one foreground button");
+    assert.equal(item.target.window, focused.window);
+    assert.equal(pointerOnly, false);
     const { x, y, width, height } = item.target.control;
     assert.ok(
       Math.abs(at.x - x - width / 2) <= 2 &&
@@ -160,6 +188,7 @@ async function exercisePointer(proc, lines, name, at) {
     const step = { action: "click", x: item.x, y: item.y, effect: "none" };
     const before = await guard.before(step, check);
     assert.equal(before.unanswered, true);
+    assert.equal(pointerOnly, true, "Missing the explicit pointer-only reply");
     assert.equal(before.target.control.name, name);
     await guard.recheck(before, step);
     check();
@@ -175,6 +204,9 @@ async function exercisePointer(proc, lines, name, at) {
     );
   } finally {
     guard.reset();
+    // The app normally reuses the focus helper for ten minutes. This
+    // one-shot fixture is done, so release its stdio handles immediately.
+    access.keys.adapter.dispose();
   }
 }
 
