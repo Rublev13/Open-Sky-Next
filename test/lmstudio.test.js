@@ -132,6 +132,20 @@ test("a rejected action is never counted as completed", async () => {
   assert.deepEqual(f.done, []);
   assert.match(f.error[0], /Unsupported app/);
 });
+test("LM Studio bounds a standalone scroll and observes again before doing anything else", async () => {
+  for (const [dy, expected] of [
+    [1800, 1500],
+    ["-6000.5", -1500],
+  ]) {
+    const scroll = { action: "scroll", dy, effect: "none" };
+    const f = fixture([task, { steps: [scroll] }, { answer: "Done" }]);
+    await f.client.ask("Scroll the list");
+    assert.deepEqual(f.actions, [{ ...scroll, dy: expected }]);
+    assert.equal(f.frames.length, 2);
+    assert.deepEqual(f.error, []);
+    assert.deepEqual(f.done, ["Done"]);
+  }
+});
 test("the entire structured reply has to match its schema before sending input", async () => {
   for (const item of [
     { answer: "done", ...plan },
@@ -141,7 +155,8 @@ test("the entire structured reply has to match its schema before sending input",
     { steps: [{ ...point, x: 0.4 }] },
     { steps: Array(5).fill(point) },
     { steps: [{ action: "record", seconds: 3, effect: "none" }] },
-    { steps: [{ action: "scroll", dy: 1800, effect: "none" }] },
+    { steps: [{ action: "scroll", dy: 1800, effect: "none" }, point] },
+    { steps: [{ action: "scroll", dy: "down", effect: "none" }] },
     { steps: [] },
   ]) {
     const f = fixture([task, item, item]);

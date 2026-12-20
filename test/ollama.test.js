@@ -61,6 +61,20 @@ test("local vision rejects a blank answer when no steps ran", async () => {
     }
   }
 });
+test("Ollama and LM Studio can continue after a quoted scroll distance", async () => {
+  for (const provider of ["ollama", "studio"]) {
+    const { client, events } = setup(
+      [
+        { answer: "", steps: [{ action: "scroll", dy: "-7100.2" }] },
+        { answer: "Done", steps: [] },
+      ],
+      { provider },
+    );
+    await client.ask("Look further up the page");
+    assert.deepEqual(events, [[{ action: "scroll", dy: -3000 }], "Done"]);
+  }
+});
+
 test("local vision can finish without text after running steps", async () => {
   const steps = [{ action: "scroll", dy: 200 }];
   const { client, events } = setup([

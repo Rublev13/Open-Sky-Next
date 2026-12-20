@@ -77,6 +77,7 @@ public sealed class ActiveWindow {
 
   public string window;
   public List<ControlInfo> controls = new List<ControlInfo>();
+  public bool pointerOnly;
   readonly IntPtr handle;
   readonly Pixel? anchor;
   readonly int owner, self;
@@ -235,7 +236,7 @@ public sealed class ActiveWindow {
     }
   }
 
-  public void Probe(int x, int y) {
+  public void Probe(int x, int y, bool press) {
     var hit = Hit(x, y);
     if (hit == null) return;
     var node = hit.GetUpdatedCache(cache);
@@ -245,11 +246,14 @@ public sealed class ActiveWindow {
       ancestor = walker.GetParent(ancestor, cache);
       if (ancestor != null && Automation.Compare(ancestor, root)) {
         var row = Read(node);
-        object pattern;
-        if (row != null && (row.role != "button" ||
-            node.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))) {
-          target = node;
-          controls.Add(row);
+        if (row == null) return;
+        // Matching a physical point only needs identity and geometry. Some
+        // Chromium buttons support a pointer but expose no InvokePattern.
+        controls.Add(row);
+        if (press && row.role == "button") {
+          object pattern;
+          pointerOnly = !node.TryGetCurrentPattern(InvokePattern.Pattern, out pattern);
+          if (!pointerOnly) target = node;
         }
         return;
       }
@@ -394,7 +398,7 @@ if ($request.at) {
 }
 if ($request.window) {
   if ($request.window -cne $view.window) { exit 1 }
-  $view.Probe($request.x, $request.y)
+  $view.Probe($request.x, $request.y, [bool]$request.press)
 } else {
   $view.Walk()
 }
@@ -582,6 +586,11 @@ function createAdapter(
             if (signal?.aborted || !sameTarget(reply, window, expected))
               return cancel();
             if (!press) return (result = true);
+            if (
+              Object.hasOwn(reply, "pointerOnly") &&
+              typeof reply.pointerOnly !== "boolean"
+            )
+              return cancel();
 
             // A user may take over while PowerShell or a provider starts.
             if (check) {
@@ -590,6 +599,14 @@ function createAdapter(
               checking = false;
             }
             if (done || signal?.aborted) return cancel();
+            if (reply.pointerOnly) {
+              // EOF without "invoke". Only a clean helper exit can report
+              // this outcome. The guard still checks focus and pixels and
+              // never uses the pointer for background or named activation.
+              result = "unsent";
+              child.stdin.end();
+              return;
+            }
             // Too little time left to hear how the press went. Nothing was
             // pressed yet, so say that instead.
             if (performance.now() >= deadline - 400) return finish(unknown);

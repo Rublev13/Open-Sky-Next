@@ -1,7 +1,7 @@
 {
   "name": "open-sky-next",
   "productName": "Open Sky Next",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "private": true,
   "description": "Control your desktop by voice or text",
   "author": "Open Sky Next contributors, Saad Kamal and Opensky contributors",
@@ -34,6 +34,7 @@
     "test:codex": "node scripts/check-codex-tool.js",
     "test:voice": "node scripts/start.js scripts/check-voice.js",
     "test:windows-target": "node scripts/start.js scripts/check-windows-target.js",
+    "test:windows-button": "node scripts/check-pointer-button.js",
     "test:local-action": "node scripts/check-local-action.js",
     "test:gnome": "node scripts/start.js scripts/check-gnome.js",
     "test:gemini": "node scripts/check-gemini.js",

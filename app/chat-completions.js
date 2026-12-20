@@ -5,6 +5,8 @@ const { instructions } = require("./realtime");
 const {
   tool,
   validate,
+  modelSteps,
+  scrollCorrection,
   LocalCommands,
   maxSteps,
   singleClickLimit,
@@ -242,26 +244,30 @@ class ChatCompletions {
         } catch {
           throw Error("Invalid tool arguments from " + label + ".");
         }
-        // A model can append a wait beyond the schema limit. Only the
-        // first plan can be corrected, before any input. Reuse its exact
-        // observation and input guard. Never split or replay the batch.
-        if (
-          i === 0 &&
-          Array.isArray(parsed?.steps) &&
-          (!parsed.steps.length || parsed.steps.length > maxSteps)
-        ) {
+        // Only the first plan can be corrected, before any input. Reuse
+        // that observation and guard. Never split or replay a mixed batch.
+        let checked;
+        try {
+          checked = modelSteps(parsed?.steps);
+        } catch (error) {
+          const steps = parsed?.steps;
+          if (i !== 0 || !Array.isArray(steps)) throw error;
+          const badCount = !steps.length || steps.length > maxSteps;
+          const mixedScroll =
+            steps.length > 1 && error.message === "Invalid scroll amount";
+          if (!badCount && !mixedScroll) throw error;
           correcting = true;
           messages.push(message, {
             role: "tool",
             tool_call_id: call.id,
-            content:
-              "No actions ran. Send 1 to " +
-              maxSteps +
-              " steps including waits, or answer without using a tool.",
+            content: mixedScroll
+              ? scrollCorrection
+              : "No actions ran. Send 1 to " +
+                maxSteps +
+                " steps including waits, or answer without using a tool.",
           });
           continue;
         }
-        const checked = validate(parsed?.steps);
         limit?.(checked);
         if (limit && checked.some((s) => s.action === "click"))
           beforeClick = currentFrame;

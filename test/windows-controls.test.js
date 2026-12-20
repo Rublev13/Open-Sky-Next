@@ -201,6 +201,52 @@ test("a background Windows button is looked up on the same display for each oper
   }
 });
 
+test("a verified button without InvokePattern matches and never receives invoke", async () => {
+  for (const method of ["matches", "press"]) {
+    const child = bridge();
+    let checks = 0;
+    const result = child.adapter[method]({
+      ...target,
+      check: async () => ++checks === 1,
+    });
+    child.send({ ...snapshot, pointerOnly: true });
+    await new Promise(setImmediate);
+    child.close();
+    assert.equal(await result, method === "press" ? "unsent" : true);
+    assert.equal(checks, method === "press" ? 1 : 0);
+    assert.equal(child.lines.length, 1);
+  }
+});
+
+test("missing InvokePattern never licenses a stale, aborted or ambiguous press", async () => {
+  for (const [changes, allowed, code] of [
+    [{ window: "c".repeat(64) }, true, 0],
+    [{ controls: [] }, true, 0],
+    [{ controls: [control, control] }, true, 0],
+    [{ controls: [{ ...control, role: "switch" }] }, true, 0],
+    [{ controls: [{ ...control, x: control.x + 1 }] }, true, 0],
+    [{ controls: [{ ...control, name: "Changed" }] }, true, 0],
+    [{ pointerOnly: "yes" }, true, 0],
+    [{}, false, 0],
+    [{}, true, 1],
+  ]) {
+    const child = bridge();
+    const result = child.adapter.press({ ...target, check: () => allowed });
+    child.send({ ...snapshot, pointerOnly: true, ...changes });
+    await new Promise(setImmediate);
+    child.close(code);
+    assert.equal(await result, false);
+    assert.equal(child.lines.length, 1);
+  }
+  const child = bridge();
+  const result = child.adapter.press(target);
+  child.send(snapshot);
+  assert.deepEqual(child.lines.slice(1), ["invoke"]);
+  child.send({ ...snapshot, pointerOnly: true });
+  child.close();
+  assert.equal(await result, false);
+});
+
 test("Windows rejects stale, missing and ambiguous hits before invoking", async () => {
   for (const response of [
     { ...snapshot, window: "f".repeat(64) },

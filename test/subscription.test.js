@@ -626,6 +626,25 @@ test("an unavailable local server cannot switch ChatGPT back to uploading microp
   await bot.ask("What is on my screen?");
   assert.deepEqual(events, ["frame"]);
 });
+test("Codex bounds an isolated scroll and never clicks after changing a planned distance", async () => {
+  const { bot, events } = client();
+  await bot.ask("Find the next section");
+  const scroll = { action: "scroll", dy: "-5010.5", effect: "none" };
+  const click = { action: "click", x: 300, y: 700, effect: "none" };
+  await bot.receive(desktopCall(1, scroll, click));
+  assert.deepEqual(events, ["frame"]);
+  const { result } = bot.server.messages.at(-1);
+  assert.equal(result.success, false);
+  assert.match(result.contentItems[0].text, /No actions ran.*-3000.*3000/);
+  await bot.receive(desktopCall(2, scroll));
+  await assert.rejects(
+    bot.receive(desktopCall(3, scroll, click)),
+    /Invalid scroll/,
+  );
+  assert.deepEqual(events, ["frame", [{ ...scroll, dy: -3000 }], "frame"]);
+  bot.close();
+});
+
 test("ChatGPT can correct an oversized batch once before any actions run", async () => {
   const { bot, events } = client();
   await bot.ask("play");

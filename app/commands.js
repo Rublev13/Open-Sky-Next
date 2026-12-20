@@ -497,6 +497,9 @@ const actions = [
 const { effects } = require("./controls/cost");
 const number = { type: "number", minimum: 0, maximum: 1000 };
 const maxSteps = 8;
+const maxScroll = 3000;
+const scrollCorrection =
+  "No actions ran in this batch. Use one scroll with integer dy from -3000 to 3000. Inspect the new screen before clicking or typing. Do not repeat previous actions.";
 const tool = {
   type: "function",
   name: "desktop",
@@ -526,7 +529,10 @@ const tool = {
             },
             dy: {
               type: "integer",
-              description: "Scroll amount. Positive down.",
+              minimum: -maxScroll,
+              maximum: maxScroll,
+              description:
+                "Scroll amount, an integer from -3000 to 3000. Positive scrolls down, negative scrolls up. Inspect the new screen before scrolling further.",
             },
             seconds: {
               type: "number",
@@ -544,6 +550,30 @@ const tool = {
     },
   },
 };
+// A model sometimes returns a whole page height or quotes a decimal. Keep
+// the strict validator for user commands, workflows and the CLI. Never
+// change scroll distance underneath a click or any other planned input.
+function normalizeModelScroll(steps, limit = maxScroll) {
+  if (!Array.isArray(steps) || steps.length > maxSteps) return steps;
+  const inputs = steps.filter((s) => s?.action !== "wait");
+  if (inputs.length !== 1 || inputs[0]?.action !== "scroll") return steps;
+  const scroll = inputs[0];
+  let value = scroll.dy;
+  if (
+    typeof value === "string" &&
+    value.length <= 48 &&
+    /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value.trim())
+  )
+    value = Number(value);
+  if (!Number.isFinite(value)) return steps;
+  const amount = Math.min(limit, Math.round(Math.abs(value)));
+  const dy = amount && value < 0 ? -amount : amount;
+  if (dy === scroll.dy) return steps;
+  return steps.map((s) => (s === scroll ? { ...s, dy } : s));
+}
+function modelSteps(steps) {
+  return validate(normalizeModelScroll(steps));
+}
 function validate(steps) {
   if (!Array.isArray(steps) || !steps.length || steps.length > maxSteps)
     throw Error(`Expected 1–${maxSteps} actions`);
@@ -572,7 +602,10 @@ function validate(steps) {
       s.text = normalizeShortcut(s.text);
       if (!validChord(s.text)) throw Error("Unsupported shortcut");
     }
-    if (a === "scroll" && (!Number.isInteger(s.dy) || Math.abs(s.dy) > 3000))
+    if (
+      a === "scroll" &&
+      (!Number.isInteger(s.dy) || Math.abs(s.dy) > maxScroll)
+    )
       throw Error("Invalid scroll amount");
     if (
       a === "record" &&
@@ -612,6 +645,9 @@ module.exports = {
   programs,
   folders,
   validate,
+  normalizeModelScroll,
+  modelSteps,
+  scrollCorrection,
   tool,
   maxSteps,
 };

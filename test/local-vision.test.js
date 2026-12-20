@@ -581,6 +581,18 @@ test("the private model never repeats a click, or claims that it worked", async 
   assert.match(done[0], /can’t tell if it’s finished/);
 });
 
+test("a constrained local model keeps its lower limit when it overestimates scroll distance", async () => {
+  const { client, done, actions, errors } = onDevice([
+    { kind: "task" },
+    { steps: [{ action: "scroll", dy: "3500.2", effect: "none" }] },
+    { answer: "Done" },
+  ]);
+  await client.ask("Go down to the next chapter");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(actions, [{ action: "scroll", dy: 1500, effect: "none" }]);
+  assert.deepEqual(done, ["Done"]);
+});
+
 test("the private model finishes when it says so", async () => {
   const { client, done, actions } = onDevice([
     { kind: "task" },

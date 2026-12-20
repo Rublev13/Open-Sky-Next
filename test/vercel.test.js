@@ -210,7 +210,7 @@ test("gateway failures surface actionable errors without falling back to another
     );
   }
   await client(
-    async () => tool([{ action: "scroll", dy: 9000 }]),
+    async () => tool([{ action: "scroll", dy: "not a distance" }]),
     callback,
   ).ask("Show me more");
   assert.match(errors[0], /Vercel AI Gateway API key/);

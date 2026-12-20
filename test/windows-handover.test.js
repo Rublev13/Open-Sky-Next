@@ -1223,6 +1223,33 @@ test("a voice request never clicks where I am typing or launches an app between 
   assert.deepEqual([...desk.pressed, ...desk.sent, ...desk.opened], []);
 });
 
+test("a foreground button without InvokePattern gets one guarded click only when focus is unchanged", async (t) => {
+  for (const outcome of ["unsent", "moved", "unknown"]) {
+    const desk = twoScreens(t);
+    desk.api.workOn(1);
+    const current = desk.focused;
+    desk.focused = () => ({ ...current(), window: desk.front });
+    desk.driver.move = () => {};
+    desk.onClick = () => void desk.frame++;
+    const view = desk.snapshot();
+    view.window = "notes";
+    view.controls[0].x = 450;
+    desk.snapshot = () => view;
+    desk.press = (target) => {
+      desk.pressed.push(target);
+      if (outcome === "moved") desk.front = "elsewhere";
+      return outcome === "unknown" ? false : "unsent";
+    };
+    await desk.api.look();
+    if (outcome === "unsent") await desk.api.act([click]);
+    else await assert.rejects(desk.api.act([click]), /Paused/, outcome);
+    assert.equal(desk.pressed.length, 1);
+    assert.equal(desk.pressed[0].window, "notes");
+    assert.equal(desk.pressed[0].at, undefined);
+    assert.deepEqual(desk.sent, outcome === "unsent" ? [["click"]] : []);
+  }
+});
+
 test("off-screen keys, unknown buttons and pointer fallbacks never reach my app", async (t) => {
   for (const step of [
     type,

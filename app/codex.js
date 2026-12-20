@@ -8,6 +8,8 @@ const { applyProxy } = require("./codex-proxy");
 const {
   tool,
   validate,
+  modelSteps,
+  scrollCorrection,
   singleClickLimit,
   unconfirmedClick,
   maxSteps,
@@ -469,12 +471,14 @@ class Subscription {
       // act() has started the result can be uncertain, so never retry it.
       let checked;
       try {
-        checked = validate(steps);
+        checked = modelSteps(steps);
       } catch (error) {
         if (active.replanned) throw error;
         const oversized = Array.isArray(steps) && steps.length > maxSteps;
+        const scroll = error.message === "Invalid scroll amount";
         if (
           !oversized &&
+          !scroll &&
           !["Invalid position", "Invalid region"].includes(error.message)
         )
           throw error;
@@ -487,9 +491,11 @@ class Subscription {
             contentItems: [
               {
                 type: "inputText",
-                text: oversized
-                  ? `No actions ran. Send at most ${maxSteps} actions including waits, then inspect the screen before continuing.`
-                  : "No actions ran in this batch. Use numeric coordinates from 0 to 1000 relative to the most recent image, origin top left. For regions use positive w and h within those bounds. Correct just this batch without repeating any earlier actions.",
+                text: scroll
+                  ? scrollCorrection
+                  : oversized
+                    ? `No actions ran. Send at most ${maxSteps} actions including waits, then inspect the screen before continuing.`
+                    : "No actions ran in this batch. Use numeric coordinates from 0 to 1000 relative to the most recent image, origin top left. For regions use positive w and h within those bounds. Correct just this batch without repeating any earlier actions.",
               },
             ],
           },
