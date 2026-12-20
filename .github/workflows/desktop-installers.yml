@@ -42,6 +42,43 @@ jobs:
         run: npm run smoke
       - name: Build and verify installers
         run: npm run dist:installers -- ${{ matrix.label }}
+      - name: Install DEB and launch all three Linux packages on separate displays
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/verified
+          sha256sum --check ./*.sha256
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y --no-install-recommends xdotool ./*.deb
+          command -v open-sky-next
+          tar -xzf ./*.tar.gz -C "$RUNNER_TEMP"
+          app=(./*.AppImage)
+          chmod +x "${app[0]}"
+          launch() {
+            xvfb-run -a bash -euo pipefail -s -- "$@" <<'RUN_APP'
+              "$@" --user-data-dir="$(mktemp -d)" &
+              pid=$!
+              trap 'kill "$pid" 2>/dev/null || true' EXIT
+              for attempt in {1..25}; do
+                sleep 1
+                kill -0 "$pid"
+                if xdotool search --onlyvisible --name '^Open Sky Next$'; then
+                  sleep 2
+                  kill -0 "$pid"
+                  echo "Visible application window from $*"
+                  exit 0
+                fi
+              done
+              echo "No visible window from $*" >&2
+              exit 1
+          RUN_APP
+          }
+          launch open-sky-next
+          launch "$RUNNER_TEMP"/Open-Sky-Next-*-linux-x64/open-sky-next
+          launch "${app[0]}" --appimage-extract-and-run
+          sudo -n apt-get remove -y open-sky-next
+          test ! -e /usr/bin/open-sky-next
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: desktop-${{ matrix.label }}
