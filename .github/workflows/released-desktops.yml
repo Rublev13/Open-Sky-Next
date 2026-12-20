@@ -123,7 +123,7 @@ jobs:
           const { mkdtempSync } = require('node:fs');
           const { join } = require('node:path');
           const { OnDevice, total } = require('./app/on-device');
-          const { checkButton } = require('./scripts/check-local-action');
+          const { execFileSync } = require('node:child_process');
           const temp = process.env.RUNNER_TEMP;
           const programs = join(temp, 'released', process.platform === 'win32'
             ? 'resources' : 'Open Sky Next.app/Contents/Resources', 'llama');
@@ -141,7 +141,9 @@ jobs:
             } finally {
               device.close();
             }
-            await checkButton(['here', folder, programs]);
+            execFileSync(process.execPath, [
+              'scripts/start.js', 'scripts/check-packaged-vision.js', folder, programs
+            ], { stdio: 'inherit' });
           }
           run().catch((error) => { console.error(error); process.exitCode = 1; });
           NODE

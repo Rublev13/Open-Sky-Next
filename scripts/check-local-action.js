@@ -65,7 +65,14 @@ async function checkButton([mode, value, programs], fixture) {
       : mode === "chatgpt"
         ? require("../app/codex").Subscription
         : LocalVision;
+  const desktop = !fixture && !!process.versions.electron;
   const frames = fixture ? null : [button(false), button(true)];
+  const seen = new Set();
+  const decoded = new Set();
+  const start = Date.now();
+  function report(message) {
+    if (desktop) console.log(Date.now() - start, "ms:", message);
+  }
   const actions = [];
   let waits = 0;
   const response = Promise.withResolvers();
@@ -74,8 +81,12 @@ async function checkButton([mode, value, programs], fixture) {
     baseUrl: "http://127.0.0.1:1234/v1",
     model: server ? model.id : value,
     ...(server && { server: () => server.start() }),
-    ...(fixture && {
-      decode: (data) => require("electron").nativeImage.createFromDataURL(data),
+    ...((fixture || desktop) && {
+      decode: (data) => {
+        const image = require("electron").nativeImage.createFromDataURL(data);
+        if (desktop && !image.isEmpty()) decoded.add(frames.indexOf(data));
+        return image;
+      },
     }),
     preferences: "",
     localVoice: true,
@@ -85,8 +96,14 @@ async function checkButton([mode, value, programs], fixture) {
     arm() {},
     status() {},
     cancel() {},
-    frame: async () =>
-      fixture ? fixture.frame(actions.length) : frames[actions.length],
+    frame: async () => {
+      if (fixture) return fixture.frame(actions.length);
+      report(
+        actions.length ? "Verifying the changed image" : "Reading the target",
+      );
+      seen.add(actions.length);
+      return frames[actions.length];
+    },
     async act(steps) {
       assert.equal(steps.length, 1);
       const [step] = steps;
@@ -103,6 +120,14 @@ async function checkButton([mode, value, programs], fixture) {
       assert.equal(step.action, "click");
       assert.equal(step.effect, "none");
       assert.ok([step.x, step.y].every(Number.isFinite));
+      // Do not turn the fixture green for a click too far from the centre.
+      const expected = fixture?.desired || { x: 500, y: 500 };
+      assert.ok(
+        Math.abs(step.x - expected.x) <= 100 &&
+          Math.abs(step.y - expected.y) <= 100,
+        JSON.stringify(step),
+      );
+      report("Accepted one simulated click at " + step.x + ", " + step.y);
       actions.push(step);
       if (fixture) {
         await fixture.press(step);
@@ -113,11 +138,17 @@ async function checkButton([mode, value, programs], fixture) {
     done: response.resolve,
     error: (message) => response.reject(Error(message)),
   });
+  // A cold CPU run includes starting the packaged server, intent routing,
+  // locating the button and verifying it. Each production deadline still
+  // applies separately to its own call.
+  const seconds = desktop ? 480 : 100;
   const timer = setTimeout(
-    () => response.reject(Error("No completed model turn in 100s.")),
-    100000,
+    () =>
+      response.reject(Error("No completed model turn in " + seconds + "s.")),
+    seconds * 1000,
   );
   try {
+    report("Starting local vision");
     const [, answer] = await Promise.all([
       client.ask(
         fixture?.ru
@@ -127,15 +158,16 @@ async function checkButton([mode, value, programs], fixture) {
       response.promise,
     ]);
     assert.equal(actions.length, 1, JSON.stringify({ actions, answer }));
+    if (!fixture) assert.deepEqual([...seen], [0, 1]);
+    if (desktop) {
+      assert.deepEqual(
+        [...decoded],
+        [0, 1],
+        "Expected the desktop image decoder on both frames",
+      );
+      report("Verified both desktop image decodes");
+    }
     const [step] = actions;
-    const expected = fixture?.desired || { x: 500, y: 500 };
-    assert.equal(step.action, "click");
-    assert.ok(
-      Math.abs(step.x - expected.x) <= 100 &&
-        Math.abs(step.y - expected.y) <= 100,
-      JSON.stringify(step),
-    );
-    assert.equal(step.effect, "none");
     assert.match(answer, fixture?.ru ? /готово|\bdone\b/iu : /\bdone\b/i);
     console.log(
       mode,
